@@ -122,14 +122,13 @@ export async function readResponseText(response, fallbackEncoding = 'utf-8') {
   if (typeof response.arrayBuffer === 'function') {
     const buffer = await response.arrayBuffer();
     const bytes = new Uint8Array(buffer);
-    if (contentType.includes('1251')) {
-      return decodeWin1251(bytes);
-    }
-    if (contentType.includes('utf-8') || contentType.includes('utf8')) {
+    // В NuvioDesktop RawHttpResponse.bodyBytes по умолчанию содержит UTF-8 байты уже декодированного String,
+    // даже если Content-Type указывает windows-1251. Поэтому сначала проверяем валидный UTF-8.
+    if (isValidUtf8(bytes)) {
       return decodeUtf8(bytes);
     }
-    if (fallbackEncoding === 'windows-1251') {
-      return isValidUtf8(bytes) ? decodeUtf8(bytes) : decodeWin1251(bytes);
+    if (contentType.includes('1251') || fallbackEncoding === 'windows-1251') {
+      return decodeWin1251(bytes);
     }
     return decodeUtf8(bytes);
   }

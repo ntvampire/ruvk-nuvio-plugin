@@ -195,14 +195,11 @@ function readResponseText(response, fallbackEncoding = "utf-8") {
     if (typeof response.arrayBuffer === "function") {
       const buffer = yield response.arrayBuffer();
       const bytes = new Uint8Array(buffer);
-      if (contentType.includes("1251")) {
-        return decodeWin1251(bytes);
-      }
-      if (contentType.includes("utf-8") || contentType.includes("utf8")) {
+      if (isValidUtf8(bytes)) {
         return decodeUtf8(bytes);
       }
-      if (fallbackEncoding === "windows-1251") {
-        return isValidUtf8(bytes) ? decodeUtf8(bytes) : decodeWin1251(bytes);
+      if (contentType.includes("1251") || fallbackEncoding === "windows-1251") {
+        return decodeWin1251(bytes);
       }
       return decodeUtf8(bytes);
     }
