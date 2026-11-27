@@ -24,34 +24,38 @@ if (!process.env.TMDB_API_KEY) {
 }
 
 globalThis.TMDB_API_KEY = process.env.TMDB_API_KEY;
-globalThis.SCRAPER_SETTINGS = { maxQuality: '1080' };
+globalThis.SCRAPER_SETTINGS = { maxQuality: '4k', serverPreset: 'auto', onlyRuByTrackers: true };
 
 const rutube = require('./providers/rutube.js');
 const vkvideo = require('./providers/vkvideo.js');
+const jacred = require('./providers/jacred.js');
 
 async function runCase(label, tmdbId, mediaType, season, episode) {
   console.log(`\n=== ${label} (tmdb=${tmdbId}, type=${mediaType}${season ? ` S${season}E${episode}` : ''}) ===`);
   const t0 = Date.now();
-  const [rtStreams, vkStreams] = await Promise.all([
+  const [rtStreams, vkStreams, jrStreams] = await Promise.all([
     rutube.getStreams(tmdbId, mediaType, season, episode),
-    vkvideo.getStreams(tmdbId, mediaType, season, episode)
+    vkvideo.getStreams(tmdbId, mediaType, season, episode),
+    jacred.getStreams(tmdbId, mediaType, season, episode)
   ]);
   const elapsed = ((Date.now() - t0) / 1000).toFixed(2);
-  console.log(`Elapsed: ${elapsed}s | Rutube: ${rtStreams.length} | VK Video: ${vkStreams.length}`);
+  console.log(
+    `Elapsed: ${elapsed}s | Rutube: ${rtStreams.length} | VK Video: ${vkStreams.length} | JacRed: ${jrStreams.length}`
+  );
 
-  for (const s of [...rtStreams.slice(0, 3), ...vkStreams.slice(0, 3)]) {
+  for (const s of [...rtStreams.slice(0, 2), ...vkStreams.slice(0, 2), ...jrStreams.slice(0, 3)]) {
     console.log(`- (${s.quality}${s.size ? ' • ' + s.size : ''}) ${s.name}`);
-    console.log(`  url: ${s.url.slice(0, 110)}${s.url.length > 110 ? '...' : ''}`);
+    console.log(`  url: ${s.url.slice(0, 100)}${s.url.length > 100 ? '...' : ''}${s.infoHash ? ` | hash=${s.infoHash}` : ''}`);
   }
 }
 
 async function main() {
-  // Начало (Inception) - movie, TMDB 27205
   await runCase('Movie: Inception (TMDB)', '27205', 'movie');
-  // Начало (Inception) - movie by IMDb ID tt1375666
   await runCase('Movie: Inception (IMDb)', 'tt1375666', 'movie');
-  // Во все тяжкие (Breaking Bad) S01E01 - tv, TMDB 1396
   await runCase('TV: Breaking Bad S01E01', '1396', 'tv', 1, 1);
+
+  const settingsLayout = await jacred.onSettings();
+  console.log('\nJacRed onSettings items:', settingsLayout.length);
 }
 
 main().catch((err) => {

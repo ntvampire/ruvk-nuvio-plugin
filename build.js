@@ -4,7 +4,7 @@ const path = require('path');
 
 const srcDir = path.join(__dirname, 'src');
 const outDir = path.join(__dirname, 'providers');
-const PROVIDERS = ['rutube', 'vkvideo'];
+const PROVIDERS = ['rutube', 'vkvideo', 'jacred'];
 
 async function buildProvider(name) {
   const entry = path.join(srcDir, name, 'index.js');

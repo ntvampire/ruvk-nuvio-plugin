@@ -1,0 +1,787 @@
+/**
+ * jacred - Nuvio provider (Ru-VK-Tube)
+ */
+var __defProp = Object.defineProperty;
+var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
+var __getOwnPropNames = Object.getOwnPropertyNames;
+var __getOwnPropSymbols = Object.getOwnPropertySymbols;
+var __hasOwnProp = Object.prototype.hasOwnProperty;
+var __propIsEnum = Object.prototype.propertyIsEnumerable;
+var __objRest = (source, exclude) => {
+  var target = {};
+  for (var prop in source)
+    if (__hasOwnProp.call(source, prop) && exclude.indexOf(prop) < 0)
+      target[prop] = source[prop];
+  if (source != null && __getOwnPropSymbols)
+    for (var prop of __getOwnPropSymbols(source)) {
+      if (exclude.indexOf(prop) < 0 && __propIsEnum.call(source, prop))
+        target[prop] = source[prop];
+    }
+  return target;
+};
+var __export = (target, all) => {
+  for (var name in all)
+    __defProp(target, name, { get: all[name], enumerable: true });
+};
+var __copyProps = (to, from, except, desc) => {
+  if (from && typeof from === "object" || typeof from === "function") {
+    for (let key of __getOwnPropNames(from))
+      if (!__hasOwnProp.call(to, key) && key !== except)
+        __defProp(to, key, { get: () => from[key], enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable });
+  }
+  return to;
+};
+var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
+var __async = (__this, __arguments, generator) => {
+  return new Promise((resolve, reject) => {
+    var fulfilled = (value) => {
+      try {
+        step(generator.next(value));
+      } catch (e) {
+        reject(e);
+      }
+    };
+    var rejected = (value) => {
+      try {
+        step(generator.throw(value));
+      } catch (e) {
+        reject(e);
+      }
+    };
+    var step = (x) => x.done ? resolve(x.value) : Promise.resolve(x.value).then(fulfilled, rejected);
+    step((generator = generator.apply(__this, __arguments)).next());
+  });
+};
+
+// src/jacred/index.js
+var index_exports = {};
+__export(index_exports, {
+  JACRED_PRESETS: () => JACRED_PRESETS
+});
+module.exports = __toCommonJS(index_exports);
+
+// src/shared/encoding.js
+var CP1251_EXT = [
+  1026,
+  1027,
+  8218,
+  1107,
+  8222,
+  8230,
+  8224,
+  8225,
+  8364,
+  8240,
+  1033,
+  8249,
+  1034,
+  1036,
+  1035,
+  1039,
+  1106,
+  8216,
+  8217,
+  8220,
+  8221,
+  8226,
+  8211,
+  8212,
+  152,
+  8482,
+  1113,
+  8250,
+  1114,
+  1116,
+  1115,
+  1119,
+  160,
+  1038,
+  1118,
+  1032,
+  164,
+  1168,
+  166,
+  167,
+  1025,
+  169,
+  1028,
+  171,
+  172,
+  173,
+  174,
+  1031,
+  176,
+  177,
+  1030,
+  1110,
+  1169,
+  181,
+  182,
+  183,
+  1105,
+  8470,
+  1108,
+  187,
+  1112,
+  1029,
+  1109,
+  1111
+];
+function decodeWin1251(bytes) {
+  const chunks = [];
+  let current = "";
+  for (let i = 0; i < bytes.length; i++) {
+    const b = bytes[i];
+    let code;
+    if (b < 128) {
+      code = b;
+    } else if (b >= 192) {
+      code = 1040 + (b - 192);
+    } else {
+      code = CP1251_EXT[b - 128];
+    }
+    current += String.fromCharCode(code);
+    if (current.length >= 4096) {
+      chunks.push(current);
+      current = "";
+    }
+  }
+  if (current) chunks.push(current);
+  return chunks.join("");
+}
+function isValidUtf8(bytes) {
+  let i = 0;
+  let hasMultibyte = false;
+  while (i < bytes.length) {
+    const b = bytes[i];
+    if (b < 128) {
+      i++;
+      continue;
+    }
+    hasMultibyte = true;
+    if ((b & 224) === 192) {
+      if (i + 1 >= bytes.length || (bytes[i + 1] & 192) !== 128 || b < 194) return false;
+      i += 2;
+    } else if ((b & 240) === 224) {
+      if (i + 2 >= bytes.length || (bytes[i + 1] & 192) !== 128 || (bytes[i + 2] & 192) !== 128) {
+        return false;
+      }
+      i += 3;
+    } else if ((b & 248) === 240) {
+      if (i + 3 >= bytes.length || (bytes[i + 1] & 192) !== 128 || (bytes[i + 2] & 192) !== 128 || (bytes[i + 3] & 192) !== 128 || b > 244) {
+        return false;
+      }
+      i += 4;
+    } else {
+      return false;
+    }
+  }
+  return hasMultibyte;
+}
+function decodeUtf8(bytes) {
+  const chunks = [];
+  let current = "";
+  let i = 0;
+  while (i < bytes.length) {
+    const b = bytes[i];
+    if (b < 128) {
+      current += String.fromCharCode(b);
+      i++;
+    } else if ((b & 224) === 192 && i + 1 < bytes.length) {
+      const cp = (b & 31) << 6 | bytes[i + 1] & 63;
+      current += String.fromCharCode(cp);
+      i += 2;
+    } else if ((b & 240) === 224 && i + 2 < bytes.length) {
+      const cp = (b & 15) << 12 | (bytes[i + 1] & 63) << 6 | bytes[i + 2] & 63;
+      current += String.fromCharCode(cp);
+      i += 3;
+    } else if ((b & 248) === 240 && i + 3 < bytes.length) {
+      let cp = (b & 7) << 18 | (bytes[i + 1] & 63) << 12 | (bytes[i + 2] & 63) << 6 | bytes[i + 3] & 63;
+      cp -= 65536;
+      current += String.fromCharCode(55296 + (cp >> 10), 56320 + (cp & 1023));
+      i += 4;
+    } else {
+      current += "\uFFFD";
+      i++;
+    }
+    if (current.length >= 4096) {
+      chunks.push(current);
+      current = "";
+    }
+  }
+  if (current) chunks.push(current);
+  return chunks.join("");
+}
+function readResponseText(response, fallbackEncoding = "utf-8") {
+  return __async(this, null, function* () {
+    const contentType = response.headers && typeof response.headers.get === "function" ? (response.headers.get("content-type") || "").toLowerCase() : "";
+    if (typeof response.arrayBuffer === "function") {
+      const buffer = yield response.arrayBuffer();
+      const bytes = new Uint8Array(buffer);
+      if (isValidUtf8(bytes)) {
+        return decodeUtf8(bytes);
+      }
+      if (contentType.includes("1251") || fallbackEncoding === "windows-1251") {
+        return decodeWin1251(bytes);
+      }
+      return decodeUtf8(bytes);
+    }
+    return yield response.text();
+  });
+}
+
+// src/shared/matcher.js
+var CAM_REGEX = /\b(TS|TELESYNC|CAMRIP|CAM|HDCAM|TC|TELECINE|LINE)\b|экранк|экран|чистый звук|звук с ts|звук ts/i;
+var STOP_PREPOSITIONS = /* @__PURE__ */ new Set([
+  "\u0432",
+  "\u043D\u0430",
+  "\u0438",
+  "\u0441",
+  "\u043F\u043E",
+  "\u0438\u0437",
+  "\u043E",
+  "\u043E\u0431",
+  "\u043A",
+  "\u0437\u0430",
+  "\u043E\u0442",
+  "\u0434\u043B\u044F",
+  "\u0434\u043E",
+  "\u0431\u0435\u0437",
+  "the",
+  "a",
+  "an",
+  "of",
+  "in",
+  "on",
+  "at",
+  "to",
+  "for",
+  "with",
+  "by",
+  "and"
+]);
+function normalizeForMatch(text) {
+  return String(text || "").toLowerCase().replace(/ё/g, "\u0435").replace(/[^a-zа-я0-9\s]/g, " ").trim();
+}
+function isTitleRelevant(videoTitle, movieTitle, originalTitle) {
+  const cleanVideo = normalizeForMatch(videoTitle);
+  const targets = [movieTitle];
+  if (originalTitle && originalTitle !== movieTitle) {
+    targets.push(originalTitle);
+  }
+  for (let i = 0; i < targets.length; i++) {
+    const cleanTarget = normalizeForMatch(targets[i]);
+    if (!cleanTarget) continue;
+    if (cleanVideo.includes(cleanTarget)) {
+      return true;
+    }
+    const keywords = cleanTarget.split(/\s+/).map((w) => w.trim()).filter((w) => w.length >= 2 && !STOP_PREPOSITIONS.has(w));
+    if (keywords.length === 0) continue;
+    const firstKeyword = keywords[0];
+    if (cleanVideo.includes(firstKeyword)) {
+      if (keywords.length === 1) return true;
+      let matchedCount = 0;
+      for (let j = 0; j < keywords.length; j++) {
+        if (cleanVideo.includes(keywords[j])) matchedCount++;
+      }
+      if (matchedCount >= Math.max(1, Math.floor(keywords.length / 2))) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+function hasConflictingSeason(lowerTitle, seasonNumber) {
+  const re = /(?:^|[^0-9a-zа-яё])(\d+)\s*(?:сезон|сез|season)(?:$|[^0-9a-zа-яё])/i;
+  const m = lowerTitle.match(re);
+  if (!m) return false;
+  const found = parseInt(m[1], 10);
+  return Number.isFinite(found) && found !== seasonNumber;
+}
+function isEpisodeMatch(lowerTitle, seasonNumber, episodeNumber) {
+  if (lowerTitle.includes("\u0432\u0441\u0435 \u0441\u0435\u0440\u0438\u0438") || lowerTitle.includes("\u0441\u0435\u0440\u0438\u0438 \u043F\u043E\u0434\u0440\u044F\u0434")) {
+    return false;
+  }
+  if (hasConflictingSeason(lowerTitle, seasonNumber)) {
+    return false;
+  }
+  const sxxExx = new RegExp(
+    `(?:^|[^0-9a-z\u0430-\u044F\u0451])s0?${seasonNumber}\\s*e0?${episodeNumber}(?:$|[^0-9a-z\u0430-\u044F\u0451])`,
+    "i"
+  );
+  if (sxxExx.test(lowerTitle)) return true;
+  const ep1 = new RegExp(
+    `(?:\u0441\u0435\u0440\u0438[\u044F\u0438\u0435\u044E]|\u0441\u0435\u0440|\u0432\u044B\u043F\u0443\u0441\u043A|\u044D\u043F\u0438\u0437\u043E\u0434|ep)[\\s#\u2116:]*0?${episodeNumber}(?:$|[^0-9])`,
+    "i"
+  );
+  const ep2 = new RegExp(
+    `(?:^|[^0-9])0?${episodeNumber}[\\s-]*(?:\u0441\u0435\u0440\u0438[\u044F\u0438\u0435\u044E]|\u0441\u0435\u0440|\u0432\u044B\u043F\u0443\u0441\u043A|\u044D\u043F\u0438\u0437\u043E\u0434|ep)(?:$|[^0-9a-z\u0430-\u044F\u0451])`,
+    "i"
+  );
+  return ep1.test(lowerTitle) || ep2.test(lowerTitle);
+}
+function qualityToHeight(quality) {
+  const q = String(quality || "").toLowerCase();
+  if (q.includes("4k") || q.includes("2160")) return 2160;
+  if (q.includes("2k") || q.includes("1440")) return 1440;
+  if (q.includes("1080")) return 1080;
+  if (q.includes("720")) return 720;
+  if (q.includes("480")) return 480;
+  if (q.includes("360")) return 360;
+  return 0;
+}
+
+// src/shared/settings.js
+function getSettings() {
+  if (typeof globalThis !== "undefined" && globalThis.SCRAPER_SETTINGS) {
+    return globalThis.SCRAPER_SETTINGS;
+  }
+  return {};
+}
+
+// src/shared/tmdb.js
+var DEFAULT_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
+function resolveTmdbApiKey(settings = {}) {
+  const customKey = settings && typeof settings.tmdbApiKey === "string" ? settings.tmdbApiKey.trim() : "";
+  if (customKey) return customKey;
+  if (typeof globalThis !== "undefined" && typeof globalThis.TMDB_API_KEY === "string") {
+    return globalThis.TMDB_API_KEY.trim();
+  }
+  return "";
+}
+function normalizeMediaType(mediaType) {
+  const lower = String(mediaType || "").toLowerCase();
+  return lower === "tv" || lower === "series" || lower === "show" ? "tv" : "movie";
+}
+function parseYear(dateStr) {
+  if (!dateStr || typeof dateStr !== "string") return 0;
+  const match = dateStr.match(/^(\d{4})/);
+  return match ? parseInt(match[1], 10) : 0;
+}
+function cleanExternalId(rawId) {
+  return String(rawId || "").trim().replace(/^(tmdb|movie|series|tv):/i, "").replace(/^tmdb\//i, "").split(":")[0].split("/")[0].trim();
+}
+function resolveImdbToTmdbId(imdbId, normalizedType, apiKey) {
+  return __async(this, null, function* () {
+    const findUrl = `https://api.themoviedb.org/3/find/${encodeURIComponent(
+      imdbId
+    )}?api_key=${encodeURIComponent(apiKey)}&external_source=imdb_id&language=ru-RU`;
+    const resp = yield fetch(findUrl, {
+      headers: { "User-Agent": DEFAULT_USER_AGENT }
+    });
+    if (!resp.ok) {
+      throw new Error(`TMDB find HTTP ${resp.status} for ${imdbId}`);
+    }
+    const data = JSON.parse(yield readResponseText(resp, "utf-8"));
+    const list = normalizedType === "tv" ? data.tv_results : data.movie_results;
+    const fallbackList = normalizedType === "tv" ? data.movie_results : data.tv_results;
+    const hit = Array.isArray(list) && list[0] || Array.isArray(fallbackList) && fallbackList[0] || null;
+    if (!hit || !hit.id) {
+      throw new Error(`TMDB find returned no match for ${imdbId}`);
+    }
+    return String(hit.id);
+  });
+}
+function fetchTmdbContext(_0, _1, _2, _3) {
+  return __async(this, arguments, function* (rawId, mediaType, season, episode, settings = {}) {
+    const apiKey = resolveTmdbApiKey(settings);
+    if (!apiKey) {
+      throw new Error("TMDB_API_KEY is not configured in Nuvio or plugin settings");
+    }
+    const normalizedType = normalizeMediaType(mediaType);
+    let tmdbId = cleanExternalId(rawId);
+    if (/^tt\d+$/i.test(tmdbId)) {
+      tmdbId = yield resolveImdbToTmdbId(tmdbId, normalizedType, apiKey);
+    }
+    if (!/^\d+$/.test(tmdbId)) {
+      throw new Error(`Unsupported media ID for TMDB lookup: ${rawId}`);
+    }
+    const detailsUrl = `https://api.themoviedb.org/3/${normalizedType}/${encodeURIComponent(
+      tmdbId
+    )}?api_key=${encodeURIComponent(apiKey)}&language=ru-RU`;
+    const response = yield fetch(detailsUrl, {
+      headers: { "User-Agent": DEFAULT_USER_AGENT }
+    });
+    if (!response.ok) {
+      throw new Error(`TMDB HTTP ${response.status}`);
+    }
+    const detailsText = yield readResponseText(response, "utf-8");
+    const dto = JSON.parse(detailsText);
+    if (normalizedType === "movie") {
+      return {
+        mediaType: "movie",
+        title: dto.title || dto.original_title || "",
+        originalTitle: dto.original_title || "",
+        year: parseYear(dto.release_date),
+        runtimeMinutes: Number(dto.runtime) || 0
+      };
+    }
+    let episodeRuntime = Array.isArray(dto.episode_run_time) && dto.episode_run_time.length > 0 ? Number(dto.episode_run_time[0]) || 0 : 0;
+    if (season != null && episode != null) {
+      try {
+        const seasonUrl = `https://api.themoviedb.org/3/tv/${encodeURIComponent(
+          tmdbId
+        )}/season/${Number(season)}?api_key=${encodeURIComponent(apiKey)}&language=ru-RU`;
+        const sResp = yield fetch(seasonUrl, {
+          headers: { "User-Agent": DEFAULT_USER_AGENT }
+        });
+        if (sResp.ok) {
+          const sData = JSON.parse(yield readResponseText(sResp, "utf-8"));
+          const epObj = Array.isArray(sData.episodes) ? sData.episodes.find((ep) => Number(ep.episode_number) === Number(episode)) : null;
+          if (epObj && Number(epObj.runtime) > 0) {
+            episodeRuntime = Number(epObj.runtime);
+          }
+        }
+      } catch (_) {
+      }
+    }
+    return {
+      mediaType: "tv",
+      title: dto.name || dto.original_name || "",
+      originalTitle: dto.original_name || "",
+      year: parseYear(dto.first_air_date),
+      runtimeMinutes: episodeRuntime
+    };
+  });
+}
+
+// src/jacred/index.js
+var JACRED_PRESETS = [
+  { label: "\u0410\u0432\u0442\u043E (\u043F\u0435\u0440\u0435\u0431\u043E\u0440 \u0438\u0437\u0432\u0435\u0441\u0442\u043D\u044B\u0445 \u0441\u0435\u0440\u0432\u0435\u0440\u043E\u0432)", value: "auto" },
+  { label: "jr.maxvol.pro (\u043E\u0441\u043D\u043E\u0432\u043D\u043E\u0439)", value: "https://jr.maxvol.pro" },
+  { label: "jacred.viewbox.dev", value: "https://jacred.viewbox.dev" },
+  { label: "jacred.xyz", value: "https://jacred.xyz" },
+  { label: "jac.red", value: "https://jac.red" },
+  { label: "\u0421\u0432\u043E\u0439 URL (\u0438\u0437 \u043F\u043E\u043B\u044F \u043D\u0438\u0436\u0435)", value: "custom" }
+];
+var DEFAULT_SERVERS = [
+  "https://jr.maxvol.pro",
+  "https://jacred.viewbox.dev",
+  "https://jacred.xyz",
+  "https://jac.red"
+];
+var RU_BY_TRACKERS = /* @__PURE__ */ new Set([
+  "rutracker",
+  "rutor",
+  "kinozal",
+  "nnmclub",
+  "megapeer",
+  "bitru",
+  "selezen",
+  "korsars",
+  "torrentby",
+  "torrentsby",
+  "baibako",
+  "lostfilm",
+  "anidub",
+  "animelayer",
+  "rustorka",
+  "tfile",
+  "riperam",
+  "tapochek",
+  "trurutor",
+  "bluebird",
+  "hdreactor"
+]);
+var MAX_RESULTS = 20;
+function normalizeBaseUrl(raw) {
+  let s = String(raw || "").trim();
+  if (!s) return "";
+  if (!/^https?:\/\//i.test(s)) {
+    s = `https://${s}`;
+  }
+  return s.replace(/\/+$/, "");
+}
+function resolveCandidateServers(settings) {
+  const customUrl = normalizeBaseUrl(settings.customServerUrl);
+  const preset = String(settings.serverPreset || "auto").trim();
+  if (preset === "custom") {
+    return customUrl ? [customUrl] : DEFAULT_SERVERS.slice();
+  }
+  if (preset !== "auto") {
+    const selected = normalizeBaseUrl(preset);
+    const ordered = [];
+    if (customUrl) ordered.push(customUrl);
+    if (selected && !ordered.includes(selected)) ordered.push(selected);
+    for (let i = 0; i < DEFAULT_SERVERS.length; i++) {
+      if (!ordered.includes(DEFAULT_SERVERS[i])) ordered.push(DEFAULT_SERVERS[i]);
+    }
+    return ordered;
+  }
+  const list = [];
+  if (customUrl) list.push(customUrl);
+  for (let i = 0; i < DEFAULT_SERVERS.length; i++) {
+    if (!list.includes(DEFAULT_SERVERS[i])) list.push(DEFAULT_SERVERS[i]);
+  }
+  return list;
+}
+function base32ToHex(base32) {
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  const clean = String(base32 || "").toUpperCase().replace(/=+$/, "");
+  let bits = 0;
+  let value = 0;
+  let hex = "";
+  for (let i = 0; i < clean.length; i++) {
+    const idx = alphabet.indexOf(clean[i]);
+    if (idx < 0) return null;
+    value = value << 5 | idx;
+    bits += 5;
+    if (bits >= 8) {
+      bits -= 8;
+      hex += (value >> bits & 255).toString(16).padStart(2, "0");
+    }
+  }
+  return hex.length === 40 ? hex : null;
+}
+function extractInfoHash(magnet) {
+  const m = String(magnet || "").match(/btih:([a-fA-F0-9]{40}|[A-Za-z2-7]{32})/i);
+  if (!m) return null;
+  const raw = m[1];
+  if (/^[a-fA-F0-9]{40}$/.test(raw)) return raw.toLowerCase();
+  return base32ToHex(raw);
+}
+function formatQualityLabel(rawQuality) {
+  const q = Number(rawQuality) || 0;
+  if (q >= 2160) return "4K";
+  if (q >= 1440) return "2K";
+  if (q >= 1080) return "1080p";
+  if (q >= 720) return "720p";
+  if (q >= 480) return "480p";
+  if (q > 0) return `${q}p`;
+  return "SD";
+}
+function getMaxHeight(settings) {
+  const pref = String(settings.maxQuality || "4k").toLowerCase();
+  if (pref === "720") return 720;
+  if (pref === "1080") return 1080;
+  return 2160;
+}
+function queryJacRedServer(baseUrl, query, typeParam, year) {
+  return __async(this, null, function* () {
+    let url = `${baseUrl}/api/v1.0/torrents?search=${encodeURIComponent(query)}`;
+    if (typeParam) url += `&type=${encodeURIComponent(typeParam)}`;
+    if (year > 0) url += `&year=${year}`;
+    try {
+      const resp = yield fetch(url, {
+        headers: {
+          "User-Agent": DEFAULT_USER_AGENT,
+          Accept: "application/json"
+        }
+      });
+      if (!resp.ok) return null;
+      const text = yield readResponseText(resp, "utf-8");
+      if (!text || text.trim()[0] !== "[") return null;
+      const parsed = JSON.parse(text);
+      return Array.isArray(parsed) ? parsed : null;
+    } catch (err) {
+      console.error("[JacRed] Request failed:", baseUrl, err && err.message ? err.message : err);
+      return null;
+    }
+  });
+}
+function fetchFromMirrors(servers, query, typeParam, year) {
+  return __async(this, null, function* () {
+    for (let i = 0; i < servers.length; i++) {
+      const data = yield queryJacRedServer(servers[i], query, typeParam, year);
+      if (data !== null) {
+        return { server: servers[i], items: data };
+      }
+    }
+    return { server: null, items: [] };
+  });
+}
+function matchesYear(item, targetYear, isSeries) {
+  if (!targetYear || targetYear <= 0) return true;
+  const rel = Number(item.relased) || 0;
+  if (rel <= 0) return true;
+  if (isSeries) return rel >= targetYear - 1;
+  return Math.abs(rel - targetYear) <= 1;
+}
+function matchesItemTitle(item, ctx) {
+  if (isTitleRelevant(item.title, ctx.title, ctx.originalTitle)) return true;
+  if (item.name && isTitleRelevant(item.name, ctx.title, ctx.originalTitle)) return true;
+  if (item.originalname && isTitleRelevant(item.originalname, ctx.title, ctx.originalTitle)) return true;
+  return false;
+}
+function matchesSeriesSeason(item, seasonNum) {
+  if (!seasonNum || seasonNum <= 0) return true;
+  if (Array.isArray(item.seasons) && item.seasons.length > 0) {
+    return item.seasons.some((s) => Number(s) === seasonNum);
+  }
+  const lower = String(item.title || "").toLowerCase();
+  const singleSeason = lower.match(/(?:сезон|season)[:\s]*0?(\d+)(?!\s*[-–]\s*\d+)/i);
+  if (singleSeason) {
+    return parseInt(singleSeason[1], 10) === seasonNum;
+  }
+  const rangeSeason = lower.match(/(\d+)\s*[-–]\s*(\d+)\s*(?:сезон|seasons?)/i);
+  if (rangeSeason) {
+    const a = parseInt(rangeSeason[1], 10);
+    const b = parseInt(rangeSeason[2], 10);
+    return seasonNum >= a && seasonNum <= b;
+  }
+  return true;
+}
+function buildDisplayTitle(item, qualityLabel, isSingleEpisode, seasonNum) {
+  const base = String(item.title || item.name || "Torrent").trim();
+  const tags = [];
+  const vt = String(item.videotype || "").toLowerCase();
+  if (vt && vt !== "sdr") tags.push(vt.toUpperCase());
+  if (Array.isArray(item.voices) && item.voices.length > 0) {
+    tags.push(item.voices.slice(0, 2).join(", "));
+  }
+  if (seasonNum > 0 && !isSingleEpisode) {
+    tags.push(`\u0421\u0435\u0437\u043E\u043D ${seasonNum} (\u043F\u0430\u043A\u0435\u0442)`);
+  }
+  if (tags.length === 0) return base;
+  const suffix = tags.join(" | ");
+  if (base.toLowerCase().includes(suffix.toLowerCase())) return base;
+  return `${base} [${suffix}]`;
+}
+function scoreTorrent(item, qualityLabel, maxHeight, isSingleEpisode) {
+  let score = 0;
+  if (isSingleEpisode) score += 200;
+  const h = qualityToHeight(qualityLabel);
+  if (h <= maxHeight) {
+    score += Math.floor(h / 10);
+  } else {
+    score += Math.floor(maxHeight / 10) - 30;
+  }
+  const vt = String(item.videotype || "").toLowerCase();
+  if (vt === "hdr" || vt === "dolby vision") score += 10;
+  const voices = Array.isArray(item.voices) ? item.voices : [];
+  if (voices.length > 0) score += 20;
+  const sid = Math.max(0, Number(item.sid) || 0);
+  score += Math.min(80, Math.floor(Math.log2(sid + 1) * 12));
+  const tracker = String(item.tracker || "").toLowerCase();
+  if (tracker === "rutracker" || tracker === "rutor") score += 8;
+  return score;
+}
+function filterAndMapTorrents(rawItems, ctx, settings, seasonNum, episodeNum) {
+  const onlyRuBy = settings.onlyRuByTrackers !== false;
+  const maxHeight = getMaxHeight(settings);
+  const isSeries = ctx.mediaType === "tv";
+  const mapped = [];
+  const seenHashes = /* @__PURE__ */ new Set();
+  for (let i = 0; i < rawItems.length; i++) {
+    const item = rawItems[i];
+    if (!item || !item.magnet) continue;
+    const tracker = String(item.tracker || "").toLowerCase().trim();
+    if (onlyRuBy && !RU_BY_TRACKERS.has(tracker)) continue;
+    const infoHash = extractInfoHash(item.magnet);
+    if (!infoHash || seenHashes.has(infoHash)) continue;
+    const lowerTitle = String(item.title || "").toLowerCase();
+    if (CAM_REGEX.test(lowerTitle)) continue;
+    if (!matchesYear(item, ctx.year, isSeries)) continue;
+    if (!matchesItemTitle(item, ctx)) continue;
+    if (isSeries && !matchesSeriesSeason(item, seasonNum)) continue;
+    const qualityLabel = formatQualityLabel(item.quality);
+    if (qualityToHeight(qualityLabel) > maxHeight) continue;
+    const isSingleEpisode = isSeries && seasonNum > 0 && episodeNum > 0 && isEpisodeMatch(lowerTitle, seasonNum, episodeNum);
+    const seeders = Math.max(0, Number(item.sid) || 0);
+    const peers = Math.max(0, Number(item.pir) || 0);
+    const sizeName = item.sizeName ? String(item.sizeName).trim() : "";
+    const metaParts = [];
+    if (sizeName) metaParts.push(sizeName);
+    if (tracker) metaParts.push(tracker);
+    metaParts.push(`S:${seeders}`);
+    const displayTitle = buildDisplayTitle(item, qualityLabel, isSingleEpisode, isSeries ? seasonNum : 0);
+    seenHashes.add(infoHash);
+    mapped.push({
+      name: displayTitle,
+      title: displayTitle,
+      url: item.magnet,
+      infoHash,
+      quality: qualityLabel,
+      size: metaParts.join(" \u2022 "),
+      language: "ru",
+      type: "torrent",
+      seeders,
+      peers,
+      _score: scoreTorrent(item, qualityLabel, maxHeight, isSingleEpisode)
+    });
+  }
+  const withSeeders = mapped.filter((x) => x.seeders > 0);
+  const finalPool = withSeeders.length > 0 ? withSeeders : mapped;
+  finalPool.sort((a, b) => b._score - a._score);
+  return finalPool.slice(0, MAX_RESULTS).map((_a) => {
+    var _b = _a, { _score } = _b, clean = __objRest(_b, ["_score"]);
+    return clean;
+  });
+}
+function getStreams(tmdbId, mediaType, season, episode) {
+  return __async(this, null, function* () {
+    try {
+      const settings = getSettings();
+      const ctx = yield fetchTmdbContext(tmdbId, mediaType, season, episode, settings);
+      if (!ctx.title) return [];
+      const servers = resolveCandidateServers(settings);
+      const isSeries = ctx.mediaType === "tv";
+      const typeParam = isSeries ? "serial" : "movie";
+      const seasonNum = season != null ? Number(season) : 0;
+      const episodeNum = episode != null ? Number(episode) : 0;
+      let res = yield fetchFromMirrors(servers, ctx.title, typeParam, isSeries ? 0 : ctx.year);
+      if (res.items.length === 0 && ctx.originalTitle && ctx.originalTitle !== ctx.title) {
+        res = yield fetchFromMirrors(servers, ctx.originalTitle, typeParam, isSeries ? 0 : ctx.year);
+      }
+      let streams = filterAndMapTorrents(res.items, ctx, settings, seasonNum, episodeNum);
+      if (streams.length === 0 && res.server) {
+        const fallbackItems = yield queryJacRedServer(res.server, ctx.title, "", 0);
+        if (fallbackItems && fallbackItems.length > 0) {
+          streams = filterAndMapTorrents(fallbackItems, ctx, settings, seasonNum, episodeNum);
+        }
+      }
+      return streams;
+    } catch (err) {
+      console.error("[JacRed] getStreams error:", err && err.message ? err.message : err);
+      return [];
+    }
+  });
+}
+function onSettings() {
+  return __async(this, null, function* () {
+    return [
+      { type: "header", label: "\u0421\u0435\u0440\u0432\u0435\u0440 JacRed" },
+      {
+        type: "select",
+        key: "serverPreset",
+        label: "\u041F\u0443\u0431\u043B\u0438\u0447\u043D\u044B\u0439 \u0441\u0435\u0440\u0432\u0435\u0440",
+        options: JACRED_PRESETS,
+        defaultValue: "auto"
+      },
+      {
+        type: "text",
+        key: "customServerUrl",
+        label: "\u0421\u0432\u043E\u0439 \u0430\u0434\u0440\u0435\u0441 \u0441\u0435\u0440\u0432\u0435\u0440\u0430 JacRed (\u043D\u0435\u043E\u0431\u044F\u0437\u0430\u0442\u0435\u043B\u044C\u043D\u043E)",
+        placeholder: "https://jr.maxvol.pro",
+        description: "\u0415\u0441\u043B\u0438 \u0437\u0430\u043F\u043E\u043B\u043D\u0435\u043D\u043E, \u0438\u0441\u043F\u043E\u043B\u044C\u0437\u0443\u0435\u0442\u0441\u044F \u043F\u0440\u0438\u043E\u0440\u0438\u0442\u0435\u0442\u043D\u0435\u0435 \u043F\u0440\u0435\u0434\u0443\u0441\u0442\u0430\u043D\u043E\u0432\u043B\u0435\u043D\u043D\u044B\u0445 \u0437\u0435\u0440\u043A\u0430\u043B."
+      },
+      { type: "header", label: "\u0424\u0438\u043B\u044C\u0442\u0440\u044B \u0440\u0430\u0437\u0434\u0430\u0447" },
+      {
+        type: "toggle",
+        key: "onlyRuByTrackers",
+        label: "\u0422\u043E\u043B\u044C\u043A\u043E \u0440\u043E\u0441\u0441\u0438\u0439\u0441\u043A\u0438\u0435 \u0438 \u0431\u0435\u043B\u043E\u0440\u0443\u0441\u0441\u043A\u0438\u0435 \u0442\u0440\u0435\u043A\u0435\u0440\u044B",
+        defaultValue: true
+      },
+      {
+        type: "select",
+        key: "maxQuality",
+        label: "\u041C\u0430\u043A\u0441\u0438\u043C\u0430\u043B\u044C\u043D\u043E\u0435 \u043A\u0430\u0447\u0435\u0441\u0442\u0432\u043E",
+        options: [
+          { label: "\u0414\u043E 4K (2160p)", value: "4k" },
+          { label: "\u0414\u043E 1080p", value: "1080" },
+          { label: "\u0414\u043E 720p", value: "720" }
+        ],
+        defaultValue: "4k"
+      },
+      { type: "header", label: "TMDB" },
+      {
+        type: "text",
+        key: "tmdbApiKey",
+        label: "\u0421\u0432\u043E\u0439 TMDB API Key (\u043D\u0435\u043E\u0431\u044F\u0437\u0430\u0442\u0435\u043B\u044C\u043D\u043E)",
+        placeholder: "\u041E\u0441\u0442\u0430\u0432\u044C\u0442\u0435 \u043F\u0443\u0441\u0442\u044B\u043C, \u0447\u0442\u043E\u0431\u044B \u0438\u0441\u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u044C \u043A\u043B\u044E\u0447 Nuvio",
+        isPassword: true
+      }
+    ];
+  });
+}
+module.exports = { getStreams, onSettings };

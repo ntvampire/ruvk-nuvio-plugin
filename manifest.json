@@ -1,14 +1,14 @@
 {
-  "name": "RuVK Tube (Rutube & VK Video)",
-  "version": "1.0.3",
-  "description": "Поиск и воспроизведение фильмов и сериалов на русском языке с Rutube и VK Видео для Nuvio",
+  "name": "RuVK Tube (Rutube, VK Video & JacRed)",
+  "version": "1.1.0",
+  "description": "Поиск и воспроизведение фильмов и сериалов на русском языке с Rutube, VK Видео и торрентов JacRed (RU/BY) для Nuvio",
   "author": "Ru-VK-Tube",
   "scrapers": [
     {
       "id": "rutube",
       "name": "Rutube",
       "description": "Поиск фильмов и сериалов на Rutube (HLS)",
-      "version": "1.0.3",
+      "version": "1.1.0",
       "author": "Ru-VK-Tube",
       "supportedTypes": ["movie", "tv"],
       "filename": "providers/rutube.js",
@@ -22,7 +22,7 @@
       "id": "vkvideo",
       "name": "VK Video",
       "description": "Поиск фильмов и сериалов в VK Видео (HLS / MP4)",
-      "version": "1.0.3",
+      "version": "1.1.0",
       "author": "Ru-VK-Tube",
       "supportedTypes": ["movie", "tv"],
       "filename": "providers/vkvideo.js",
@@ -30,6 +30,20 @@
       "hasSettings": true,
       "formats": ["m3u8", "mp4"],
       "logo": "https://www.google.com/s2/favicons?domain=vkvideo.ru&sz=128",
+      "contentLanguage": ["ru"]
+    },
+    {
+      "id": "jacred",
+      "name": "JacRed (RU/BY)",
+      "description": "Поиск торрент-раздач на российских и белорусских трекерах через публичные/свои зеркала JacRed (для P2P-движка Nuvio)",
+      "version": "1.1.0",
+      "author": "Ru-VK-Tube",
+      "supportedTypes": ["movie", "tv"],
+      "filename": "providers/jacred.js",
+      "enabled": true,
+      "hasSettings": true,
+      "formats": ["torrent"],
+      "logo": "https://www.google.com/s2/favicons?domain=jr.maxvol.pro&sz=128",
       "contentLanguage": ["ru"]
     }
   ]
