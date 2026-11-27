@@ -1,6 +1,6 @@
 {
   "name": "RuVK Tube (Rutube & VK Video)",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Поиск и воспроизведение фильмов и сериалов на русском языке с Rutube и VK Видео для Nuvio",
   "author": "Ru-VK-Tube",
   "scrapers": [
@@ -8,7 +8,7 @@
       "id": "rutube",
       "name": "Rutube",
       "description": "Поиск фильмов и сериалов на Rutube (HLS)",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "author": "Ru-VK-Tube",
       "supportedTypes": ["movie", "tv"],
       "filename": "providers/rutube.js",
@@ -22,7 +22,7 @@
       "id": "vkvideo",
       "name": "VK Video",
       "description": "Поиск фильмов и сериалов в VK Видео (HLS / MP4)",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "author": "Ru-VK-Tube",
       "supportedTypes": ["movie", "tv"],
       "filename": "providers/vkvideo.js",

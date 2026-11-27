@@ -23,15 +23,56 @@ function parseYear(dateStr) {
   return match ? parseInt(match[1], 10) : 0;
 }
 
-export async function fetchTmdbContext(tmdbId, mediaType, season, episode, settings = {}) {
+function cleanExternalId(rawId) {
+  return String(rawId || '')
+    .trim()
+    .replace(/^(tmdb|movie|series|tv):/i, '')
+    .replace(/^tmdb\//i, '')
+    .split(':')[0]
+    .split('/')[0]
+    .trim();
+}
+
+async function resolveImdbToTmdbId(imdbId, normalizedType, apiKey) {
+  const findUrl = `https://api.themoviedb.org/3/find/${encodeURIComponent(
+    imdbId
+  )}?api_key=${encodeURIComponent(apiKey)}&external_source=imdb_id&language=ru-RU`;
+  const resp = await fetch(findUrl, {
+    headers: { 'User-Agent': DEFAULT_USER_AGENT }
+  });
+  if (!resp.ok) {
+    throw new Error(`TMDB find HTTP ${resp.status} for ${imdbId}`);
+  }
+  const data = JSON.parse(await readResponseText(resp, 'utf-8'));
+  const list = normalizedType === 'tv' ? data.tv_results : data.movie_results;
+  const fallbackList = normalizedType === 'tv' ? data.movie_results : data.tv_results;
+  const hit =
+    (Array.isArray(list) && list[0]) ||
+    (Array.isArray(fallbackList) && fallbackList[0]) ||
+    null;
+  if (!hit || !hit.id) {
+    throw new Error(`TMDB find returned no match for ${imdbId}`);
+  }
+  return String(hit.id);
+}
+
+export async function fetchTmdbContext(rawId, mediaType, season, episode, settings = {}) {
   const apiKey = resolveTmdbApiKey(settings);
   if (!apiKey) {
     throw new Error('TMDB_API_KEY is not configured in Nuvio or plugin settings');
   }
 
   const normalizedType = normalizeMediaType(mediaType);
+  let tmdbId = cleanExternalId(rawId);
+  if (/^tt\d+$/i.test(tmdbId)) {
+    tmdbId = await resolveImdbToTmdbId(tmdbId, normalizedType, apiKey);
+  }
+  if (!/^\d+$/.test(tmdbId)) {
+    throw new Error(`Unsupported media ID for TMDB lookup: ${rawId}`);
+  }
+
   const detailsUrl = `https://api.themoviedb.org/3/${normalizedType}/${encodeURIComponent(
-    String(tmdbId)
+    tmdbId
   )}?api_key=${encodeURIComponent(apiKey)}&language=ru-RU`;
 
   const response = await fetch(detailsUrl, {
@@ -62,7 +103,7 @@ export async function fetchTmdbContext(tmdbId, mediaType, season, episode, setti
   if (season != null && episode != null) {
     try {
       const seasonUrl = `https://api.themoviedb.org/3/tv/${encodeURIComponent(
-        String(tmdbId)
+        tmdbId
       )}/season/${Number(season)}?api_key=${encodeURIComponent(apiKey)}&language=ru-RU`;
       const sResp = await fetch(seasonUrl, {
         headers: { 'User-Agent': DEFAULT_USER_AGENT }

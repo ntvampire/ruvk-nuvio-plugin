@@ -1,6 +1,5 @@
 /**
  * rutube - Nuvio provider (Ru-VK-Tube)
- * Built: 2026-11-27T09:19:15.254Z
  */
 var __getOwnPropSymbols = Object.getOwnPropertySymbols;
 var __hasOwnProp = Object.prototype.hasOwnProperty;
@@ -530,15 +529,46 @@ function parseYear(dateStr) {
   const match = dateStr.match(/^(\d{4})/);
   return match ? parseInt(match[1], 10) : 0;
 }
+function cleanExternalId(rawId) {
+  return String(rawId || "").trim().replace(/^(tmdb|movie|series|tv):/i, "").replace(/^tmdb\//i, "").split(":")[0].split("/")[0].trim();
+}
+function resolveImdbToTmdbId(imdbId, normalizedType, apiKey) {
+  return __async(this, null, function* () {
+    const findUrl = `https://api.themoviedb.org/3/find/${encodeURIComponent(
+      imdbId
+    )}?api_key=${encodeURIComponent(apiKey)}&external_source=imdb_id&language=ru-RU`;
+    const resp = yield fetch(findUrl, {
+      headers: { "User-Agent": DEFAULT_USER_AGENT }
+    });
+    if (!resp.ok) {
+      throw new Error(`TMDB find HTTP ${resp.status} for ${imdbId}`);
+    }
+    const data = JSON.parse(yield readResponseText(resp, "utf-8"));
+    const list = normalizedType === "tv" ? data.tv_results : data.movie_results;
+    const fallbackList = normalizedType === "tv" ? data.movie_results : data.tv_results;
+    const hit = Array.isArray(list) && list[0] || Array.isArray(fallbackList) && fallbackList[0] || null;
+    if (!hit || !hit.id) {
+      throw new Error(`TMDB find returned no match for ${imdbId}`);
+    }
+    return String(hit.id);
+  });
+}
 function fetchTmdbContext(_0, _1, _2, _3) {
-  return __async(this, arguments, function* (tmdbId, mediaType, season, episode, settings = {}) {
+  return __async(this, arguments, function* (rawId, mediaType, season, episode, settings = {}) {
     const apiKey = resolveTmdbApiKey(settings);
     if (!apiKey) {
       throw new Error("TMDB_API_KEY is not configured in Nuvio or plugin settings");
     }
     const normalizedType = normalizeMediaType(mediaType);
+    let tmdbId = cleanExternalId(rawId);
+    if (/^tt\d+$/i.test(tmdbId)) {
+      tmdbId = yield resolveImdbToTmdbId(tmdbId, normalizedType, apiKey);
+    }
+    if (!/^\d+$/.test(tmdbId)) {
+      throw new Error(`Unsupported media ID for TMDB lookup: ${rawId}`);
+    }
     const detailsUrl = `https://api.themoviedb.org/3/${normalizedType}/${encodeURIComponent(
-      String(tmdbId)
+      tmdbId
     )}?api_key=${encodeURIComponent(apiKey)}&language=ru-RU`;
     const response = yield fetch(detailsUrl, {
       headers: { "User-Agent": DEFAULT_USER_AGENT }
@@ -561,7 +591,7 @@ function fetchTmdbContext(_0, _1, _2, _3) {
     if (season != null && episode != null) {
       try {
         const seasonUrl = `https://api.themoviedb.org/3/tv/${encodeURIComponent(
-          String(tmdbId)
+          tmdbId
         )}/season/${Number(season)}?api_key=${encodeURIComponent(apiKey)}&language=ru-RU`;
         const sResp = yield fetch(seasonUrl, {
           headers: { "User-Agent": DEFAULT_USER_AGENT }

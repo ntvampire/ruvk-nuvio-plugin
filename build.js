@@ -24,7 +24,7 @@ async function buildProvider(name) {
     minify: false,
     sourcemap: false,
     banner: {
-      js: `/**\n * ${name} - Nuvio provider (Ru-VK-Tube)\n * Built: ${new Date().toISOString()}\n */`
+      js: `/**\n * ${name} - Nuvio provider (Ru-VK-Tube)\n */`
     },
     logLevel: 'warning'
   });

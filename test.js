@@ -47,7 +47,9 @@ async function runCase(label, tmdbId, mediaType, season, episode) {
 
 async function main() {
   // Начало (Inception) - movie, TMDB 27205
-  await runCase('Movie: Inception', '27205', 'movie');
+  await runCase('Movie: Inception (TMDB)', '27205', 'movie');
+  // Начало (Inception) - movie by IMDb ID tt1375666
+  await runCase('Movie: Inception (IMDb)', 'tt1375666', 'movie');
   // Во все тяжкие (Breaking Bad) S01E01 - tv, TMDB 1396
   await runCase('TV: Breaking Bad S01E01', '1396', 'tv', 1, 1);
 }
