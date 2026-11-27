@@ -254,6 +254,39 @@ export function formatStreamTitle(rawTitle, voiceover) {
   return `${rawTitle} [${voiceover}]`;
 }
 
+export function formatDurationLabel(seconds) {
+  const total = Math.floor(Number(seconds) || 0);
+  if (total <= 0) return null;
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  if (h > 0) return `${h}ч ${String(m).padStart(2, '0')}м`;
+  return `${Math.max(1, m)}м`;
+}
+
+export function buildStreamResult({
+  rawTitle,
+  voiceover,
+  url,
+  quality,
+  durationSeconds,
+  headers,
+  score
+}) {
+  const displayTitle = formatStreamTitle(rawTitle, voiceover);
+  const durationLabel = formatDurationLabel(durationSeconds);
+  const out = {
+    name: displayTitle,
+    title: displayTitle,
+    url,
+    quality,
+    language: 'ru',
+    _score: score
+  };
+  if (durationLabel) out.size = durationLabel;
+  if (headers) out.headers = headers;
+  return out;
+}
+
 export function appendUniqueStreams(target, seenUrls, entries, maxSources) {
   for (let i = 0; i < entries.length; i++) {
     if (target.length >= maxSources) break;

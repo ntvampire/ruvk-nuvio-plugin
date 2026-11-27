@@ -3,10 +3,10 @@ import {
   appendUniqueStreams,
   buildEpisodeQueries,
   buildMovieQueries,
+  buildStreamResult,
   calculateEpisodeScore,
   calculateMovieScore,
   detectVoiceover,
-  formatStreamTitle,
   getMaxSupportedHeight,
   hasStopWordsOrCam,
   isEpisodeMatch,
@@ -204,15 +204,15 @@ function pickStreamUrl(streamInfo) {
 }
 
 function toNuvioStream(item, streamUrl, quality, voiceover, score) {
-  return {
-    name: 'VK Video',
-    title: formatStreamTitle(item.title, voiceover),
+  return buildStreamResult({
+    rawTitle: item.title,
+    voiceover,
     url: streamUrl,
     quality,
-    language: 'ru',
+    durationSeconds: item.durationSeconds,
     headers: VK_PLAY_HEADERS,
-    _score: score
-  };
+    score
+  });
 }
 
 async function resolveCandidates(candidates, mapFn) {

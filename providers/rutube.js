@@ -460,6 +460,37 @@ function formatStreamTitle(rawTitle, voiceover) {
   if (lower.includes(voiceover.toLowerCase())) return rawTitle;
   return `${rawTitle} [${voiceover}]`;
 }
+function formatDurationLabel(seconds) {
+  const total = Math.floor(Number(seconds) || 0);
+  if (total <= 0) return null;
+  const h = Math.floor(total / 3600);
+  const m = Math.floor(total % 3600 / 60);
+  if (h > 0) return `${h}\u0447 ${String(m).padStart(2, "0")}\u043C`;
+  return `${Math.max(1, m)}\u043C`;
+}
+function buildStreamResult({
+  rawTitle,
+  voiceover,
+  url,
+  quality,
+  durationSeconds,
+  headers,
+  score
+}) {
+  const displayTitle = formatStreamTitle(rawTitle, voiceover);
+  const durationLabel = formatDurationLabel(durationSeconds);
+  const out = {
+    name: displayTitle,
+    title: displayTitle,
+    url,
+    quality,
+    language: "ru",
+    _score: score
+  };
+  if (durationLabel) out.size = durationLabel;
+  if (headers) out.headers = headers;
+  return out;
+}
 function appendUniqueStreams(target, seenUrls, entries, maxSources) {
   for (let i = 0; i < entries.length; i++) {
     if (target.length >= maxSources) break;
@@ -617,20 +648,34 @@ function fetchTmdbContext(_0, _1, _2, _3) {
 }
 
 // src/rutube/index.js
-var RUTUBE_HEADERS = {
+var RUTUBE_API_HEADERS = {
   "User-Agent": DEFAULT_USER_AGENT,
   Referer: "https://rutube.ru/"
 };
-var MAX_SOURCES = 6;
-function fetchRutubeJson(url) {
+var RUTUBE_PLAY_HEADERS = {
+  Referer: "https://rutube.ru/"
+};
+var MAX_SOURCES = 5;
+function fetchRutubeText(url) {
   return __async(this, null, function* () {
     try {
-      const resp = yield fetch(url, { headers: RUTUBE_HEADERS });
+      const resp = yield fetch(url, { headers: RUTUBE_API_HEADERS });
       if (!resp.ok) return null;
-      const text = yield readResponseText(resp, "utf-8");
-      return JSON.parse(text);
+      return yield readResponseText(resp, "utf-8");
     } catch (err) {
       console.error("[Rutube] Request failed:", url, err && err.message ? err.message : err);
+      return null;
+    }
+  });
+}
+function fetchRutubeJson(url) {
+  return __async(this, null, function* () {
+    const text = yield fetchRutubeText(url);
+    if (!text) return null;
+    try {
+      return JSON.parse(text);
+    } catch (err) {
+      console.error("[Rutube] JSON parse failed:", url, err && err.message ? err.message : err);
       return null;
     }
   });
@@ -658,53 +703,119 @@ function getPlaylistVideos(playlistId) {
     return data && Array.isArray(data.results) ? data.results : [];
   });
 }
-function getStreamUrl(videoId) {
+function heightToQualityLabel(height) {
+  if (height >= 2e3) return "4K";
+  if (height >= 1400) return "2K";
+  if (height >= 1e3) return "1080p";
+  if (height >= 700) return "720p";
+  if (height >= 450) return "480p";
+  if (height > 0) return "360p";
+  return null;
+}
+function parseMasterVariants(m3u8Text) {
+  const lines = String(m3u8Text || "").split(/\r?\n/);
+  const variants = [];
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trim();
+    if (!line.startsWith("#EXT-X-STREAM-INF:")) continue;
+    const resMatch = line.match(/RESOLUTION=(\d+)x(\d+)/i);
+    const bwMatch = line.match(/BANDWIDTH=(\d+)/i);
+    const width = resMatch ? parseInt(resMatch[1], 10) : 0;
+    const height = resMatch ? parseInt(resMatch[2], 10) : 0;
+    const bandwidth = bwMatch ? parseInt(bwMatch[1], 10) : 0;
+    let url = "";
+    for (let j = i + 1; j < lines.length; j++) {
+      const next = lines[j].trim();
+      if (!next) continue;
+      if (!next.startsWith("#")) {
+        url = next;
+        i = j;
+      }
+      break;
+    }
+    if (url.startsWith("http")) {
+      const effectiveHeight = width >= 3800 ? 2160 : width >= 2500 ? 1440 : width >= 1900 ? 1080 : width >= 1200 ? 720 : width >= 800 ? 480 : height;
+      variants.push({
+        url,
+        height: effectiveHeight,
+        bandwidth,
+        isRtbcdn: url.includes("rtbcdn.ru")
+      });
+    }
+  }
+  return variants;
+}
+function resolveDirectHls(masterUrl, maxHeight) {
+  return __async(this, null, function* () {
+    const m3u8Text = yield fetchRutubeText(masterUrl);
+    if (!m3u8Text) return null;
+    const variants = parseMasterVariants(m3u8Text);
+    if (variants.length === 0) return null;
+    const withinLimit = variants.filter((v) => v.height <= maxHeight);
+    const pool = withinLimit.length > 0 ? withinLimit : variants;
+    pool.sort((a, b) => {
+      if (b.height !== a.height) return b.height - a.height;
+      if (b.bandwidth !== a.bandwidth) return b.bandwidth - a.bandwidth;
+      return (b.isRtbcdn ? 1 : 0) - (a.isRtbcdn ? 1 : 0);
+    });
+    const best = pool[0];
+    return {
+      url: best.url,
+      quality: heightToQualityLabel(best.height)
+    };
+  });
+}
+function getResolvedStream(videoId, maxHeight) {
   return __async(this, null, function* () {
     const url = `https://rutube.ru/api/play/options/${encodeURIComponent(videoId)}/?format=json`;
     const data = yield fetchRutubeJson(url);
     if (!data || data.is_deleted || data.is_payed) return null;
     const balancer = data.video_balancer || {};
-    return balancer.default || balancer.m3u8 || null;
+    const masterUrl = balancer.default || balancer.m3u8 || null;
+    if (!masterUrl) return null;
+    const direct = yield resolveDirectHls(masterUrl, maxHeight);
+    if (direct) return direct;
+    return { url: masterUrl, quality: null };
   });
 }
 function detectRutubeQuality(streamUrl, lowerTitle) {
   const lowerUrl = String(streamUrl || "").toLowerCase();
-  if (lowerUrl.includes("3840x2160") || lowerUrl.includes("2160") || lowerTitle.includes("4k") || lowerTitle.includes("2160")) {
+  if (lowerUrl.includes("3840x") || lowerUrl.includes("2160") || lowerTitle.includes("4k") || lowerTitle.includes("2160")) {
     return "4K";
   }
-  if (lowerUrl.includes("2560x1440") || lowerUrl.includes("1440") || lowerTitle.includes("2k") || lowerTitle.includes("1440")) {
+  if (lowerUrl.includes("2560x") || lowerUrl.includes("1440") || lowerTitle.includes("2k") || lowerTitle.includes("1440")) {
     return "2K";
   }
-  if (lowerUrl.includes("1920x1080") || lowerUrl.includes("1080") || lowerTitle.includes("1080") || lowerTitle.includes("fhd")) {
+  if (lowerUrl.includes("1920x") || lowerUrl.includes("1080") || lowerTitle.includes("1080") || lowerTitle.includes("fhd")) {
     return "1080p";
   }
-  if (lowerUrl.includes("1280x720") || lowerUrl.includes("720") || lowerTitle.includes("720") || lowerTitle.includes("hd")) {
+  if (lowerUrl.includes("1280x") || lowerUrl.includes("720") || lowerTitle.includes("720") || lowerTitle.includes("hd")) {
     return "720p";
   }
-  if (lowerUrl.includes("848x480") || lowerUrl.includes("640x480") || lowerUrl.includes("480") || lowerTitle.includes("480") || lowerTitle.includes("sd")) {
+  if (lowerUrl.includes("848x") || lowerUrl.includes("640x") || lowerUrl.includes("480") || lowerTitle.includes("480") || lowerTitle.includes("sd")) {
     return "480p";
   }
   return "1080p";
 }
-function toNuvioStream(item, streamUrl, quality, voiceover, score) {
-  return {
-    name: "Rutube",
-    title: formatStreamTitle(item.title, voiceover),
-    url: streamUrl,
+function toNuvioStream(item, resolved, quality, voiceover, score) {
+  return buildStreamResult({
+    rawTitle: item.title,
+    voiceover,
+    url: resolved.url,
     quality,
-    language: "ru",
-    headers: RUTUBE_HEADERS,
-    _score: score
-  };
+    durationSeconds: item.duration,
+    headers: RUTUBE_PLAY_HEADERS,
+    score
+  });
 }
-function resolveCandidates(candidates, resolverFn) {
+function resolveCandidates(candidates, maxHeight, resolverFn) {
   return __async(this, null, function* () {
     const out = [];
     for (let i = 0; i < candidates.length; i++) {
       const item = candidates[i];
-      const streamUrl = yield getStreamUrl(item.id);
-      if (!streamUrl) continue;
-      out.push(resolverFn(item, streamUrl));
+      const resolved = yield getResolvedStream(item.id, maxHeight);
+      if (!resolved) continue;
+      out.push(resolverFn(item, resolved));
     }
     return out;
   });
@@ -730,12 +841,12 @@ function findMovieStreams(ctx, maxHeight) {
         candidates.push(item);
         if (candidates.length >= MAX_SOURCES - results.length + 2) break;
       }
-      const resolved = yield resolveCandidates(candidates, (item, streamUrl) => {
+      const resolved = yield resolveCandidates(candidates, maxHeight, (item, streamData) => {
         const lower = String(item.title || "").toLowerCase();
-        const quality = detectRutubeQuality(streamUrl, lower);
+        const quality = streamData.quality || detectRutubeQuality(streamData.url, lower);
         const voiceover = detectVoiceover(lower);
         const score = calculateMovieScore(lower, ctx.year, quality, voiceover, maxHeight, "rutube");
-        return toNuvioStream(item, streamUrl, quality, voiceover, score);
+        return toNuvioStream(item, streamData, quality, voiceover, score);
       });
       appendUniqueStreams(results, seenUrls, resolved, MAX_SOURCES);
       if (shouldStopEarly(results)) break;
@@ -798,12 +909,12 @@ function findPlaylistEpisodes(ctx, seasonNum, episodeNum, targetSec, maxHeight, 
       }
       if (matched.length >= 4) break;
     }
-    return resolveCandidates(matched, (item, streamUrl) => {
+    return resolveCandidates(matched, maxHeight, (item, streamData) => {
       const lower = String(item.title || "").toLowerCase();
-      const quality = detectRutubeQuality(streamUrl, lower);
+      const quality = streamData.quality || detectRutubeQuality(streamData.url, lower);
       const voiceover = detectVoiceover(lower);
       const score = calculateEpisodeScore(lower, seasonNum, episodeNum, quality, voiceover, maxHeight, "rutube");
-      return toNuvioStream(item, streamUrl, quality, voiceover, score);
+      return toNuvioStream(item, streamData, quality, voiceover, score);
     });
   });
 }
@@ -831,12 +942,12 @@ function findEpisodeStreams(ctx, seasonNum, episodeNum, maxHeight) {
         candidates.push(item);
         if (candidates.length >= MAX_SOURCES - results.length + 2) break;
       }
-      const resolved = yield resolveCandidates(candidates, (item, streamUrl) => {
+      const resolved = yield resolveCandidates(candidates, maxHeight, (item, streamData) => {
         const lower = String(item.title || "").toLowerCase();
-        const quality = detectRutubeQuality(streamUrl, lower);
+        const quality = streamData.quality || detectRutubeQuality(streamData.url, lower);
         const voiceover = detectVoiceover(lower);
         const score = calculateEpisodeScore(lower, seasonNum, episodeNum, quality, voiceover, maxHeight, "rutube");
-        return toNuvioStream(item, streamUrl, quality, voiceover, score);
+        return toNuvioStream(item, streamData, quality, voiceover, score);
       });
       appendUniqueStreams(results, seenUrls, resolved, MAX_SOURCES);
       if (shouldStopEarly(results)) break;

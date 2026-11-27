@@ -40,7 +40,7 @@ async function runCase(label, tmdbId, mediaType, season, episode) {
   console.log(`Elapsed: ${elapsed}s | Rutube: ${rtStreams.length} | VK Video: ${vkStreams.length}`);
 
   for (const s of [...rtStreams.slice(0, 3), ...vkStreams.slice(0, 3)]) {
-    console.log(`- [${s.name}] (${s.quality}) ${s.title}`);
+    console.log(`- (${s.quality}${s.size ? ' • ' + s.size : ''}) ${s.name}`);
     console.log(`  url: ${s.url.slice(0, 110)}${s.url.length > 110 ? '...' : ''}`);
   }
 }

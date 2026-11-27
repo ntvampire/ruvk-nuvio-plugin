@@ -475,6 +475,37 @@ function formatStreamTitle(rawTitle, voiceover) {
   if (lower.includes(voiceover.toLowerCase())) return rawTitle;
   return `${rawTitle} [${voiceover}]`;
 }
+function formatDurationLabel(seconds) {
+  const total = Math.floor(Number(seconds) || 0);
+  if (total <= 0) return null;
+  const h = Math.floor(total / 3600);
+  const m = Math.floor(total % 3600 / 60);
+  if (h > 0) return `${h}\u0447 ${String(m).padStart(2, "0")}\u043C`;
+  return `${Math.max(1, m)}\u043C`;
+}
+function buildStreamResult({
+  rawTitle,
+  voiceover,
+  url,
+  quality,
+  durationSeconds,
+  headers,
+  score
+}) {
+  const displayTitle = formatStreamTitle(rawTitle, voiceover);
+  const durationLabel = formatDurationLabel(durationSeconds);
+  const out = {
+    name: displayTitle,
+    title: displayTitle,
+    url,
+    quality,
+    language: "ru",
+    _score: score
+  };
+  if (durationLabel) out.size = durationLabel;
+  if (headers) out.headers = headers;
+  return out;
+}
 function appendUniqueStreams(target, seenUrls, entries, maxSources) {
   for (let i = 0; i < entries.length; i++) {
     if (target.length >= maxSources) break;
@@ -798,15 +829,15 @@ function pickStreamUrl(streamInfo) {
   return streamInfo.hlsUrl || streamInfo.directUrls["1080"] || streamInfo.directUrls["720"] || streamInfo.directUrls["480"] || null;
 }
 function toNuvioStream(item, streamUrl, quality, voiceover, score) {
-  return {
-    name: "VK Video",
-    title: formatStreamTitle(item.title, voiceover),
+  return buildStreamResult({
+    rawTitle: item.title,
+    voiceover,
     url: streamUrl,
     quality,
-    language: "ru",
+    durationSeconds: item.durationSeconds,
     headers: VK_PLAY_HEADERS,
-    _score: score
-  };
+    score
+  });
 }
 function resolveCandidates(candidates, mapFn) {
   return __async(this, null, function* () {
