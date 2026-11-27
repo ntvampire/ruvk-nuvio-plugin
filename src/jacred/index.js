@@ -8,9 +8,10 @@ import {
 import { getSettings } from '../shared/settings.js';
 import { DEFAULT_USER_AGENT, fetchTmdbContext } from '../shared/tmdb.js';
 
-export const JACRED_PRESETS = [
+const JACRED_PRESETS = [
   { label: 'Авто (перебор известных серверов)', value: 'auto' },
   { label: 'jr.maxvol.pro (основной)', value: 'https://jr.maxvol.pro' },
+  { label: 'jacred.ru', value: 'https://jacred.ru' },
   { label: 'jacred.viewbox.dev', value: 'https://jacred.viewbox.dev' },
   { label: 'jacred.xyz', value: 'https://jacred.xyz' },
   { label: 'jac.red', value: 'https://jac.red' },
@@ -19,6 +20,7 @@ export const JACRED_PRESETS = [
 
 const DEFAULT_SERVERS = [
   'https://jr.maxvol.pro',
+  'https://jacred.ru',
   'https://jacred.viewbox.dev',
   'https://jacred.xyz',
   'https://jac.red'

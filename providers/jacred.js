@@ -1,9 +1,6 @@
 /**
  * jacred - Nuvio provider (Ru-VK-Tube)
  */
-var __defProp = Object.defineProperty;
-var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
-var __getOwnPropNames = Object.getOwnPropertyNames;
 var __getOwnPropSymbols = Object.getOwnPropertySymbols;
 var __hasOwnProp = Object.prototype.hasOwnProperty;
 var __propIsEnum = Object.prototype.propertyIsEnumerable;
@@ -19,19 +16,6 @@ var __objRest = (source, exclude) => {
     }
   return target;
 };
-var __export = (target, all) => {
-  for (var name in all)
-    __defProp(target, name, { get: all[name], enumerable: true });
-};
-var __copyProps = (to, from, except, desc) => {
-  if (from && typeof from === "object" || typeof from === "function") {
-    for (let key of __getOwnPropNames(from))
-      if (!__hasOwnProp.call(to, key) && key !== except)
-        __defProp(to, key, { get: () => from[key], enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable });
-  }
-  return to;
-};
-var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 var __async = (__this, __arguments, generator) => {
   return new Promise((resolve, reject) => {
     var fulfilled = (value) => {
@@ -52,13 +36,6 @@ var __async = (__this, __arguments, generator) => {
     step((generator = generator.apply(__this, __arguments)).next());
   });
 };
-
-// src/jacred/index.js
-var index_exports = {};
-__export(index_exports, {
-  JACRED_PRESETS: () => JACRED_PRESETS
-});
-module.exports = __toCommonJS(index_exports);
 
 // src/shared/encoding.js
 var CP1251_EXT = [
@@ -449,6 +426,7 @@ function fetchTmdbContext(_0, _1, _2, _3) {
 var JACRED_PRESETS = [
   { label: "\u0410\u0432\u0442\u043E (\u043F\u0435\u0440\u0435\u0431\u043E\u0440 \u0438\u0437\u0432\u0435\u0441\u0442\u043D\u044B\u0445 \u0441\u0435\u0440\u0432\u0435\u0440\u043E\u0432)", value: "auto" },
   { label: "jr.maxvol.pro (\u043E\u0441\u043D\u043E\u0432\u043D\u043E\u0439)", value: "https://jr.maxvol.pro" },
+  { label: "jacred.ru", value: "https://jacred.ru" },
   { label: "jacred.viewbox.dev", value: "https://jacred.viewbox.dev" },
   { label: "jacred.xyz", value: "https://jacred.xyz" },
   { label: "jac.red", value: "https://jac.red" },
@@ -456,6 +434,7 @@ var JACRED_PRESETS = [
 ];
 var DEFAULT_SERVERS = [
   "https://jr.maxvol.pro",
+  "https://jacred.ru",
   "https://jacred.viewbox.dev",
   "https://jacred.xyz",
   "https://jac.red"
