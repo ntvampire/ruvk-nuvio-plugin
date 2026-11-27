@@ -1,0 +1,34 @@
+name: Build Check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build provider bundles
+        run: npm run build
+
+      - name: Verify committed bundles are up to date
+        run: |
+          if ! git diff --quiet -- providers/; then
+            echo "Error: providers/ bundles are out of date. Run 'npm run build' and commit the result."
+            git diff --stat -- providers/
+            exit 1
+          fi

@@ -1,0 +1,58 @@
+const fs = require('fs');
+const path = require('path');
+
+function loadEnv() {
+  const envPath = path.join(__dirname, '.env');
+  if (!fs.existsSync(envPath)) return;
+  const lines = fs.readFileSync(envPath, 'utf8').split(/\r?\n/);
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    const eq = trimmed.indexOf('=');
+    if (eq <= 0) continue;
+    const key = trimmed.slice(0, eq).trim();
+    const val = trimmed.slice(eq + 1).trim();
+    if (!process.env[key]) process.env[key] = val;
+  }
+}
+
+loadEnv();
+
+if (!process.env.TMDB_API_KEY) {
+  console.error('TMDB_API_KEY is missing. Copy .env.example to .env and set TMDB_API_KEY.');
+  process.exit(1);
+}
+
+globalThis.TMDB_API_KEY = process.env.TMDB_API_KEY;
+globalThis.SCRAPER_SETTINGS = { maxQuality: '1080' };
+
+const rutube = require('./providers/rutube.js');
+const vkvideo = require('./providers/vkvideo.js');
+
+async function runCase(label, tmdbId, mediaType, season, episode) {
+  console.log(`\n=== ${label} (tmdb=${tmdbId}, type=${mediaType}${season ? ` S${season}E${episode}` : ''}) ===`);
+  const t0 = Date.now();
+  const [rtStreams, vkStreams] = await Promise.all([
+    rutube.getStreams(tmdbId, mediaType, season, episode),
+    vkvideo.getStreams(tmdbId, mediaType, season, episode)
+  ]);
+  const elapsed = ((Date.now() - t0) / 1000).toFixed(2);
+  console.log(`Elapsed: ${elapsed}s | Rutube: ${rtStreams.length} | VK Video: ${vkStreams.length}`);
+
+  for (const s of [...rtStreams.slice(0, 3), ...vkStreams.slice(0, 3)]) {
+    console.log(`- [${s.name}] (${s.quality}) ${s.title}`);
+    console.log(`  url: ${s.url.slice(0, 110)}${s.url.length > 110 ? '...' : ''}`);
+  }
+}
+
+async function main() {
+  // Начало (Inception) - movie, TMDB 27205
+  await runCase('Movie: Inception', '27205', 'movie');
+  // Во все тяжкие (Breaking Bad) S01E01 - tv, TMDB 1396
+  await runCase('TV: Breaking Bad S01E01', '1396', 'tv', 1, 1);
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
