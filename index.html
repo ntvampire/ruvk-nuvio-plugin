@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RuVK Nuvio Plugin</title>
+  <style>
+    :root { color-scheme: dark; }
+    body {
+      margin: 0; font-family: system-ui, -apple-system, sans-serif;
+      background: #0f1117; color: #e6edf3;
+      display: grid; place-items: center; min-height: 100vh; padding: 24px;
+    }
+    main {
+      max-width: 640px; width: 100%; background: #161b22;
+      border: 1px solid #30363d; border-radius: 12px; padding: 28px;
+    }
+    h1 { margin: 0 0 8px; font-size: 1.5rem; }
+    p { color: #9da7b3; line-height: 1.5; }
+    code {
+      display: block; background: #0d1117; border: 1px solid #30363d;
+      border-radius: 8px; padding: 12px 14px; margin: 14px 0;
+      word-break: break-all; color: #79c0ff; font-size: 0.95rem;
+    }
+    a { color: #58a6ff; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    ul { padding-left: 20px; color: #c9d1d9; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>RuVK Nuvio Plugin</h1>
+    <p>Локальный JS-плагин для приложений Nuvio: поиск и воспроизведение фильмов и сериалов с Rutube и VK Видео.</p>
+    <p><strong>URL репозитория для добавления в Nuvio (Settings → Plugins):</strong></p>
+    <code>https://ntvampire.github.io/ruvk-nuvio-plugin</code>
+    <ul>
+      <li><a href="./manifest.json">manifest.json</a></li>
+      <li><a href="./providers/rutube.js">providers/rutube.js</a></li>
+      <li><a href="./providers/vkvideo.js">providers/vkvideo.js</a></li>
+      <li><a href="https://github.com/ntvampire/ruvk-nuvio-plugin">Репозиторий на GitHub</a></li>
+    </ul>
+  </main>
+</body>
+</html>

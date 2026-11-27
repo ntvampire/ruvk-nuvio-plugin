@@ -27,10 +27,11 @@
 
 1. Откройте Nuvio (версия с GitHub Releases / Desktop / Smart TV — сборка из Google Play плагины не поддерживает).
 2. Перейдите в **Настройки → Плагины (Settings → Plugins)**.
-3. Добавьте URL репозитория:
+3. Добавьте URL репозитория (GitHub Pages):
    ```text
-   https://raw.githubusercontent.com/ntvampire/ruvk-nuvio-plugin/main
+   https://ntvampire.github.io/ruvk-nuvio-plugin
    ```
+   *(Альтернативно, напрямую через raw GitHub: `https://raw.githubusercontent.com/ntvampire/ruvk-nuvio-plugin/main`)*
 4. Включите провайдеры **Rutube** и **VK Video**. При необходимости укажите свой TMDB API Key и приоритетное разрешение в настройках каждого провайдера.
 
 ## Локальная сборка и проверка
