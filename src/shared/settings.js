@@ -16,7 +16,13 @@ export async function onSettings() {
       description: 'Используется для получения русского названия, года и длительности фильма.',
       isPassword: true
     },
-    { type: 'header', label: 'Предпочтения' },
+    { type: 'header', label: 'Фильтры и качество' },
+    {
+      type: 'toggle',
+      key: 'strictYear',
+      label: 'Строгий фильтр по году (для фильмов)',
+      defaultValue: true
+    },
     {
       type: 'select',
       key: 'maxQuality',

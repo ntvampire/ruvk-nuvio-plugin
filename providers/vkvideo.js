@@ -441,15 +441,60 @@ function calculateEpisodeScore(lowerTitle, seasonNumber, episodeNumber, quality,
   }
   return score;
 }
-function buildMovieQueries(title, year, originalTitle) {
+function extractYearsFromText(text) {
+  const matches = String(text || "").match(/(?:^|[^0-9])(19\d{2}|20[0-3]\d)(?=$|[^0-9])/g);
+  if (!matches) return [];
+  const years = [];
+  for (let i = 0; i < matches.length; i++) {
+    const m = matches[i].match(/(19\d{2}|20[0-3]\d)/);
+    if (m) years.push(parseInt(m[1], 10));
+  }
+  return years;
+}
+function getTitleYearTokens(title, originalTitle) {
+  return /* @__PURE__ */ new Set([
+    ...extractYearsFromText(title),
+    ...extractYearsFromText(originalTitle)
+  ]);
+}
+function isMovieYearMatch(primaryText, targetYear, strictYear, titleYears = null, secondaryText = "") {
+  if (!targetYear || targetYear <= 0) return true;
+  const filterOutTitleTokens = (arr) => {
+    if (!titleYears || titleYears.size === 0) return arr;
+    const nonTitle = arr.filter((y) => !titleYears.has(y) || y === targetYear);
+    return nonTitle;
+  };
+  const primaryYears = filterOutTitleTokens(extractYearsFromText(primaryText));
+  if (primaryYears.length > 0 && !primaryYears.includes(targetYear)) {
+    return false;
+  }
+  if (primaryYears.includes(targetYear)) {
+    return true;
+  }
+  if (secondaryText) {
+    const secondaryYears = filterOutTitleTokens(extractYearsFromText(secondaryText));
+    if (secondaryYears.length > 0) {
+      return secondaryYears.includes(targetYear);
+    }
+  }
+  return !strictYear;
+}
+function buildMovieQueries(title, year, originalTitle, strictYear = true) {
   const queries = [];
   if (year > 0) {
     queries.push(`${title} ${year}`);
-    queries.push(`${title} \u0444\u0438\u043B\u044C\u043C`);
+    if (!strictYear) {
+      queries.push(`${title} \u0444\u0438\u043B\u044C\u043C`);
+    }
   }
-  queries.push(title);
+  if (!strictYear || !year || year <= 0) {
+    queries.push(title);
+  }
   if (originalTitle && originalTitle !== title) {
     if (year > 0) queries.push(`${originalTitle} ${year}`);
+  }
+  if (strictYear && year > 0) {
+    queries.push(`${title} ${year} \u0444\u0438\u043B\u044C\u043C`);
   }
   return queries;
 }
@@ -537,7 +582,13 @@ function onSettings() {
         description: "\u0418\u0441\u043F\u043E\u043B\u044C\u0437\u0443\u0435\u0442\u0441\u044F \u0434\u043B\u044F \u043F\u043E\u043B\u0443\u0447\u0435\u043D\u0438\u044F \u0440\u0443\u0441\u0441\u043A\u043E\u0433\u043E \u043D\u0430\u0437\u0432\u0430\u043D\u0438\u044F, \u0433\u043E\u0434\u0430 \u0438 \u0434\u043B\u0438\u0442\u0435\u043B\u044C\u043D\u043E\u0441\u0442\u0438 \u0444\u0438\u043B\u044C\u043C\u0430.",
         isPassword: true
       },
-      { type: "header", label: "\u041F\u0440\u0435\u0434\u043F\u043E\u0447\u0442\u0435\u043D\u0438\u044F" },
+      { type: "header", label: "\u0424\u0438\u043B\u044C\u0442\u0440\u044B \u0438 \u043A\u0430\u0447\u0435\u0441\u0442\u0432\u043E" },
+      {
+        type: "toggle",
+        key: "strictYear",
+        label: "\u0421\u0442\u0440\u043E\u0433\u0438\u0439 \u0444\u0438\u043B\u044C\u0442\u0440 \u043F\u043E \u0433\u043E\u0434\u0443 (\u0434\u043B\u044F \u0444\u0438\u043B\u044C\u043C\u043E\u0432)",
+        defaultValue: true
+      },
       {
         type: "select",
         key: "maxQuality",
@@ -849,10 +900,11 @@ function resolveCandidates(candidates, mapFn) {
     return out;
   });
 }
-function findMovieStreams(ctx, maxHeight) {
+function findMovieStreams(ctx, maxHeight, strictYear) {
   return __async(this, null, function* () {
     const targetSec = ctx.runtimeMinutes * 60;
-    const queries = buildMovieQueries(ctx.title, ctx.year, ctx.originalTitle);
+    const titleYears = getTitleYearTokens(ctx.title, ctx.originalTitle);
+    const queries = buildMovieQueries(ctx.title, ctx.year, ctx.originalTitle, strictYear);
     const results = [];
     const seenUrls = /* @__PURE__ */ new Set();
     const seenKeys = /* @__PURE__ */ new Set();
@@ -866,6 +918,7 @@ function findMovieStreams(ctx, maxHeight) {
         const lower = item.title.toLowerCase();
         if (hasStopWordsOrCam(lower)) continue;
         if (!isTitleRelevant(item.title, ctx.title, ctx.originalTitle)) continue;
+        if (!isMovieYearMatch(item.title, ctx.year, strictYear, titleYears)) continue;
         if (!isValidDuration(item.durationSeconds, targetSec, false, true)) continue;
         seenKeys.add(key);
         candidates.push(item);
@@ -987,9 +1040,10 @@ function getStreams(tmdbId, mediaType, season, episode) {
     try {
       const settings = getSettings();
       const maxHeight = getMaxSupportedHeight(settings);
+      const strictYear = settings.strictYear !== false;
       const ctx = yield fetchTmdbContext(tmdbId, mediaType, season, episode, settings);
       if (!ctx.title) return [];
-      const streams = ctx.mediaType === "tv" && season != null && episode != null ? yield findEpisodeStreams(ctx, Number(season), Number(episode), maxHeight) : yield findMovieStreams(ctx, maxHeight);
+      const streams = ctx.mediaType === "tv" && season != null && episode != null ? yield findEpisodeStreams(ctx, Number(season), Number(episode), maxHeight) : yield findMovieStreams(ctx, maxHeight, strictYear);
       streams.sort((a, b) => b._score - a._score);
       return streams.map((_a) => {
         var _b = _a, { _score } = _b, clean = __objRest(_b, ["_score"]);

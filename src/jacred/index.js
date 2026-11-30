@@ -1,7 +1,9 @@
 import { readResponseText } from '../shared/encoding.js';
 import {
   CAM_REGEX,
+  getTitleYearTokens,
   isEpisodeMatch,
+  isMovieYearMatch,
   isTitleRelevant,
   qualityToHeight
 } from '../shared/matcher.js';
@@ -167,13 +169,24 @@ async function fetchFromMirrors(servers, query, typeParam, year) {
   return { server: null, items: [] };
 }
 
-function matchesYear(item, targetYear, isSeries) {
+function matchesYear(item, targetYear, isSeries, strictYear, titleYears) {
   if (!targetYear || targetYear <= 0) return true;
   const rel = Number(item.relased) || 0;
-  if (rel <= 0) return true;
   // Для сериалов поздние сезоны часто помечаются годом выхода сезона, а не премьеры сериала
-  if (isSeries) return rel >= targetYear - 1;
-  return Math.abs(rel - targetYear) <= 1;
+  if (isSeries) {
+    return rel <= 0 ? true : rel >= targetYear - 1;
+  }
+  if (rel > 0) {
+    return strictYear ? rel === targetYear : Math.abs(rel - targetYear) <= 1;
+  }
+  // Если в JacRed год не распарсен (relased == 0), проверяем заголовок/оригинальное название раздачи
+  return isMovieYearMatch(
+    item.title || '',
+    targetYear,
+    strictYear,
+    titleYears,
+    item.originalname || ''
+  );
 }
 
 function matchesItemTitle(item, ctx) {
@@ -247,6 +260,8 @@ function scoreTorrent(item, qualityLabel, maxHeight, isSingleEpisode) {
 
 function filterAndMapTorrents(rawItems, ctx, settings, seasonNum, episodeNum) {
   const onlyRuBy = settings.onlyRuByTrackers !== false;
+  const strictYear = settings.strictYear !== false;
+  const titleYears = getTitleYearTokens(ctx.title, ctx.originalTitle);
   const maxHeight = getMaxHeight(settings);
   const isSeries = ctx.mediaType === 'tv';
   const mapped = [];
@@ -264,7 +279,7 @@ function filterAndMapTorrents(rawItems, ctx, settings, seasonNum, episodeNum) {
 
     const lowerTitle = String(item.title || '').toLowerCase();
     if (CAM_REGEX.test(lowerTitle)) continue;
-    if (!matchesYear(item, ctx.year, isSeries)) continue;
+    if (!matchesYear(item, ctx.year, isSeries, strictYear, titleYears)) continue;
     if (!matchesItemTitle(item, ctx)) continue;
     if (isSeries && !matchesSeriesSeason(item, seasonNum)) continue;
 
@@ -361,6 +376,12 @@ async function onSettings() {
       description: 'Если заполнено, используется приоритетнее предустановленных зеркал.'
     },
     { type: 'header', label: 'Фильтры раздач' },
+    {
+      type: 'toggle',
+      key: 'strictYear',
+      label: 'Строгий фильтр по году (для фильмов)',
+      defaultValue: true
+    },
     {
       type: 'toggle',
       key: 'onlyRuByTrackers',

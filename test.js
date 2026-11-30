@@ -52,6 +52,8 @@ async function runCase(label, tmdbId, mediaType, season, episode) {
 async function main() {
   await runCase('Movie: Inception (TMDB)', '27205', 'movie');
   await runCase('Movie: Inception (IMDb)', 'tt1375666', 'movie');
+  await runCase('Movie: Dune 1984 (strictYear)', '841', 'movie');
+  await runCase('Movie: Dune 2021 (strictYear)', '438631', 'movie');
   await runCase('TV: Breaking Bad S01E01', '1396', 'tv', 1, 1);
 
   const settingsLayout = await jacred.onSettings();

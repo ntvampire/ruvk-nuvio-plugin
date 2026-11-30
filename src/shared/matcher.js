@@ -220,15 +220,72 @@ export function calculateEpisodeScore(
   return score;
 }
 
-export function buildMovieQueries(title, year, originalTitle) {
+export function extractYearsFromText(text) {
+  const matches = String(text || '').match(/(?:^|[^0-9])(19\d{2}|20[0-3]\d)(?=$|[^0-9])/g);
+  if (!matches) return [];
+  const years = [];
+  for (let i = 0; i < matches.length; i++) {
+    const m = matches[i].match(/(19\d{2}|20[0-3]\d)/);
+    if (m) years.push(parseInt(m[1], 10));
+  }
+  return years;
+}
+
+export function getTitleYearTokens(title, originalTitle) {
+  return new Set([
+    ...extractYearsFromText(title),
+    ...extractYearsFromText(originalTitle)
+  ]);
+}
+
+export function isMovieYearMatch(primaryText, targetYear, strictYear, titleYears = null, secondaryText = '') {
+  if (!targetYear || targetYear <= 0) return true;
+
+  const filterOutTitleTokens = (arr) => {
+    if (!titleYears || titleYears.size === 0) return arr;
+    const nonTitle = arr.filter((y) => !titleYears.has(y) || y === targetYear);
+    return nonTitle;
+  };
+
+  const primaryYears = filterOutTitleTokens(extractYearsFromText(primaryText));
+
+  // Если в самом заголовке явно указаны годы, но нужного года среди них нет — это другой фильм
+  if (primaryYears.length > 0 && !primaryYears.includes(targetYear)) {
+    return false;
+  }
+
+  if (primaryYears.includes(targetYear)) {
+    return true;
+  }
+
+  // Вторичный текст (например описание Rutube): проверяем, если в заголовке не было года
+  if (secondaryText) {
+    const secondaryYears = filterOutTitleTokens(extractYearsFromText(secondaryText));
+    if (secondaryYears.length > 0) {
+      return secondaryYears.includes(targetYear);
+    }
+  }
+
+  // Год нигде не указан: в строгом режиме отклоняем, в мягком — пропускаем
+  return !strictYear;
+}
+
+export function buildMovieQueries(title, year, originalTitle, strictYear = true) {
   const queries = [];
   if (year > 0) {
     queries.push(`${title} ${year}`);
-    queries.push(`${title} фильм`);
+    if (!strictYear) {
+      queries.push(`${title} фильм`);
+    }
   }
-  queries.push(title);
+  if (!strictYear || !year || year <= 0) {
+    queries.push(title);
+  }
   if (originalTitle && originalTitle !== title) {
     if (year > 0) queries.push(`${originalTitle} ${year}`);
+  }
+  if (strictYear && year > 0) {
+    queries.push(`${title} ${year} фильм`);
   }
   return queries;
 }

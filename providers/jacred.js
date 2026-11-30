@@ -307,6 +307,44 @@ function qualityToHeight(quality) {
   if (q.includes("360")) return 360;
   return 0;
 }
+function extractYearsFromText(text) {
+  const matches = String(text || "").match(/(?:^|[^0-9])(19\d{2}|20[0-3]\d)(?=$|[^0-9])/g);
+  if (!matches) return [];
+  const years = [];
+  for (let i = 0; i < matches.length; i++) {
+    const m = matches[i].match(/(19\d{2}|20[0-3]\d)/);
+    if (m) years.push(parseInt(m[1], 10));
+  }
+  return years;
+}
+function getTitleYearTokens(title, originalTitle) {
+  return /* @__PURE__ */ new Set([
+    ...extractYearsFromText(title),
+    ...extractYearsFromText(originalTitle)
+  ]);
+}
+function isMovieYearMatch(primaryText, targetYear, strictYear, titleYears = null, secondaryText = "") {
+  if (!targetYear || targetYear <= 0) return true;
+  const filterOutTitleTokens = (arr) => {
+    if (!titleYears || titleYears.size === 0) return arr;
+    const nonTitle = arr.filter((y) => !titleYears.has(y) || y === targetYear);
+    return nonTitle;
+  };
+  const primaryYears = filterOutTitleTokens(extractYearsFromText(primaryText));
+  if (primaryYears.length > 0 && !primaryYears.includes(targetYear)) {
+    return false;
+  }
+  if (primaryYears.includes(targetYear)) {
+    return true;
+  }
+  if (secondaryText) {
+    const secondaryYears = filterOutTitleTokens(extractYearsFromText(secondaryText));
+    if (secondaryYears.length > 0) {
+      return secondaryYears.includes(targetYear);
+    }
+  }
+  return !strictYear;
+}
 
 // src/shared/settings.js
 function getSettings() {
@@ -569,12 +607,22 @@ function fetchFromMirrors(servers, query, typeParam, year) {
     return { server: null, items: [] };
   });
 }
-function matchesYear(item, targetYear, isSeries) {
+function matchesYear(item, targetYear, isSeries, strictYear, titleYears) {
   if (!targetYear || targetYear <= 0) return true;
   const rel = Number(item.relased) || 0;
-  if (rel <= 0) return true;
-  if (isSeries) return rel >= targetYear - 1;
-  return Math.abs(rel - targetYear) <= 1;
+  if (isSeries) {
+    return rel <= 0 ? true : rel >= targetYear - 1;
+  }
+  if (rel > 0) {
+    return strictYear ? rel === targetYear : Math.abs(rel - targetYear) <= 1;
+  }
+  return isMovieYearMatch(
+    item.title || "",
+    targetYear,
+    strictYear,
+    titleYears,
+    item.originalname || ""
+  );
 }
 function matchesItemTitle(item, ctx) {
   if (isTitleRelevant(item.title, ctx.title, ctx.originalTitle)) return true;
@@ -637,6 +685,8 @@ function scoreTorrent(item, qualityLabel, maxHeight, isSingleEpisode) {
 }
 function filterAndMapTorrents(rawItems, ctx, settings, seasonNum, episodeNum) {
   const onlyRuBy = settings.onlyRuByTrackers !== false;
+  const strictYear = settings.strictYear !== false;
+  const titleYears = getTitleYearTokens(ctx.title, ctx.originalTitle);
   const maxHeight = getMaxHeight(settings);
   const isSeries = ctx.mediaType === "tv";
   const mapped = [];
@@ -650,7 +700,7 @@ function filterAndMapTorrents(rawItems, ctx, settings, seasonNum, episodeNum) {
     if (!infoHash || seenHashes.has(infoHash)) continue;
     const lowerTitle = String(item.title || "").toLowerCase();
     if (CAM_REGEX.test(lowerTitle)) continue;
-    if (!matchesYear(item, ctx.year, isSeries)) continue;
+    if (!matchesYear(item, ctx.year, isSeries, strictYear, titleYears)) continue;
     if (!matchesItemTitle(item, ctx)) continue;
     if (isSeries && !matchesSeriesSeason(item, seasonNum)) continue;
     const qualityLabel = formatQualityLabel(item.quality);
@@ -735,6 +785,12 @@ function onSettings() {
         description: "\u0415\u0441\u043B\u0438 \u0437\u0430\u043F\u043E\u043B\u043D\u0435\u043D\u043E, \u0438\u0441\u043F\u043E\u043B\u044C\u0437\u0443\u0435\u0442\u0441\u044F \u043F\u0440\u0438\u043E\u0440\u0438\u0442\u0435\u0442\u043D\u0435\u0435 \u043F\u0440\u0435\u0434\u0443\u0441\u0442\u0430\u043D\u043E\u0432\u043B\u0435\u043D\u043D\u044B\u0445 \u0437\u0435\u0440\u043A\u0430\u043B."
       },
       { type: "header", label: "\u0424\u0438\u043B\u044C\u0442\u0440\u044B \u0440\u0430\u0437\u0434\u0430\u0447" },
+      {
+        type: "toggle",
+        key: "strictYear",
+        label: "\u0421\u0442\u0440\u043E\u0433\u0438\u0439 \u0444\u0438\u043B\u044C\u0442\u0440 \u043F\u043E \u0433\u043E\u0434\u0443 (\u0434\u043B\u044F \u0444\u0438\u043B\u044C\u043C\u043E\u0432)",
+        defaultValue: true
+      },
       {
         type: "toggle",
         key: "onlyRuByTrackers",

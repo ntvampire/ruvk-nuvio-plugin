@@ -8,10 +8,12 @@ import {
   calculateMovieScore,
   detectVoiceover,
   getMaxSupportedHeight,
+  getTitleYearTokens,
   hasConflictingSeason,
   hasExplicitSeason,
   hasStopWordsOrCam,
   isEpisodeMatch,
+  isMovieYearMatch,
   isPlaylistEpisodeMatch,
   isTitleRelevant,
   isValidDuration,
@@ -200,9 +202,10 @@ async function resolveCandidates(candidates, maxHeight, resolverFn) {
   return out;
 }
 
-async function findMovieStreams(ctx, maxHeight) {
+async function findMovieStreams(ctx, maxHeight, strictYear) {
   const targetSec = ctx.runtimeMinutes * 60;
-  const queries = buildMovieQueries(ctx.title, ctx.year, ctx.originalTitle);
+  const titleYears = getTitleYearTokens(ctx.title, ctx.originalTitle);
+  const queries = buildMovieQueries(ctx.title, ctx.year, ctx.originalTitle, strictYear);
   const results = [];
   const seenUrls = new Set();
   const seenIds = new Set();
@@ -216,6 +219,7 @@ async function findMovieStreams(ctx, maxHeight) {
       const lower = String(item.title || '').toLowerCase();
       if (hasStopWordsOrCam(lower)) continue;
       if (!isTitleRelevant(item.title, ctx.title, ctx.originalTitle)) continue;
+      if (!isMovieYearMatch(item.title, ctx.year, strictYear, titleYears, item.description || '')) continue;
       if (!isValidDuration(Number(item.duration) || 0, targetSec, false, false)) continue;
       seenIds.add(item.id);
       candidates.push(item);
@@ -359,13 +363,14 @@ async function getStreams(tmdbId, mediaType, season, episode) {
   try {
     const settings = getSettings();
     const maxHeight = getMaxSupportedHeight(settings);
+    const strictYear = settings.strictYear !== false;
     const ctx = await fetchTmdbContext(tmdbId, mediaType, season, episode, settings);
     if (!ctx.title) return [];
 
     const streams =
       ctx.mediaType === 'tv' && season != null && episode != null
         ? await findEpisodeStreams(ctx, Number(season), Number(episode), maxHeight)
-        : await findMovieStreams(ctx, maxHeight);
+        : await findMovieStreams(ctx, maxHeight, strictYear);
 
     streams.sort((a, b) => b._score - a._score);
     return streams.map(({ _score, ...clean }) => clean);
