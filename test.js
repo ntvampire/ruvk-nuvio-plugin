@@ -54,6 +54,8 @@ async function main() {
   await runCase('Movie: Inception (IMDb)', 'tt1375666', 'movie');
   await runCase('Movie: Dune 1984 (strictYear)', '841', 'movie');
   await runCase('Movie: Dune 2021 (strictYear)', '438631', 'movie');
+  await runCase('Movie: Steps 2026 (Animation)', '1595124', 'movie');
+  await runCase('Movie: The Gentlemen (2019/2020)', '522627', 'movie');
   await runCase('TV: Breaking Bad S01E01', '1396', 'tv', 1, 1);
 
   const settingsLayout = await jacred.onSettings();

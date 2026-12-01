@@ -557,12 +557,17 @@ function extractInfoHash(magnet) {
   if (/^[a-fA-F0-9]{40}$/.test(raw)) return raw.toLowerCase();
   return base32ToHex(raw);
 }
-function formatQualityLabel(rawQuality) {
+function formatQualityLabel(rawQuality, title = "") {
   const q = Number(rawQuality) || 0;
   if (q >= 2160) return "4K";
   if (q >= 1440) return "2K";
   if (q >= 1080) return "1080p";
   if (q >= 720) return "720p";
+  const lower = String(title || "").toLowerCase();
+  if (/\b(2160p?|4k|uhd)\b/i.test(lower)) return "4K";
+  if (/\b(1440p?|2k)\b/i.test(lower)) return "2K";
+  if (/\b1080[pi]?\b/i.test(lower)) return "1080p";
+  if (/\b720[pi]?\b/i.test(lower)) return "720p";
   if (q >= 480) return "480p";
   if (q > 0) return `${q}p`;
   return "SD";
@@ -607,28 +612,56 @@ function fetchFromMirrors(servers, query, typeParam, year) {
     return { server: null, items: [] };
   });
 }
-function matchesYear(item, targetYear, isSeries, strictYear, titleYears) {
+function matchesYear(item, targetYear, isSeries, strictYear, titleYears, allowAdjacentYear = false) {
   if (!targetYear || targetYear <= 0) return true;
   const rel = Number(item.relased) || 0;
   if (isSeries) {
     return rel <= 0 ? true : rel >= targetYear - 1;
   }
   if (rel > 0) {
-    return strictYear ? rel === targetYear : Math.abs(rel - targetYear) <= 1;
+    return strictYear && !allowAdjacentYear ? rel === targetYear : Math.abs(rel - targetYear) <= 1;
   }
-  return isMovieYearMatch(
+  const exact = isMovieYearMatch(
     item.title || "",
     targetYear,
-    strictYear,
+    strictYear && !allowAdjacentYear,
     titleYears,
     item.originalname || ""
   );
+  if (exact || !allowAdjacentYear) return exact;
+  return isMovieYearMatch(item.title || "", targetYear - 1, true, titleYears, item.originalname || "") || isMovieYearMatch(item.title || "", targetYear + 1, true, titleYears, item.originalname || "");
+}
+function matchesMediaKind(item, isSeries) {
+  const types = Array.isArray(item.types) ? item.types.map((t) => String(t).toLowerCase()) : [];
+  const hasSeasons = Array.isArray(item.seasons) && item.seasons.length > 0;
+  const lowerTitle = String(item.title || "").toLowerCase();
+  if (isSeries) {
+    if (types.length === 0) return true;
+    return types.some((t) => t === "serial" || t === "tvshow" || t === "docuserial" || t === "anime");
+  }
+  if (hasSeasons) return false;
+  if (/\(\s*\d+\s*из\s*\d+\s*\)|\bсезон\b|\bсерии\b|\bs\d{1,2}e\d{1,2}\b/i.test(lowerTitle)) {
+    return false;
+  }
+  if (types.length > 0 && types.every((t) => t === "serial" || t === "tvshow" || t === "docuserial")) {
+    return false;
+  }
+  return true;
 }
 function matchesItemTitle(item, ctx) {
-  if (isTitleRelevant(item.title, ctx.title, ctx.originalTitle)) return true;
-  if (item.name && isTitleRelevant(item.name, ctx.title, ctx.originalTitle)) return true;
-  if (item.originalname && isTitleRelevant(item.originalname, ctx.title, ctx.originalTitle)) return true;
-  return false;
+  const titleMatched = isTitleRelevant(item.title, ctx.title, ctx.originalTitle) || item.name && isTitleRelevant(item.name, ctx.title, ctx.originalTitle) || item.originalname && isTitleRelevant(item.originalname, ctx.title, ctx.originalTitle);
+  if (!titleMatched) return false;
+  const origClean = String(ctx.originalTitle || "").toLowerCase().replace(/[^a-z0-9\s]/g, " ").trim();
+  if (origClean && /[a-z]{3,}/.test(origClean)) {
+    const headerPart = String(item.title || "").split(/[\[(]/)[0];
+    const segments = headerPart.split("/").map((s) => s.trim()).filter(Boolean);
+    const latinSegments = segments.filter((seg) => /[a-z]{3,}/i.test(seg) && !/[а-яё]/i.test(seg));
+    if (latinSegments.length > 0) {
+      const hasMatch = latinSegments.some((seg) => isTitleRelevant(seg, ctx.originalTitle, ctx.originalTitle));
+      if (!hasMatch) return false;
+    }
+  }
+  return true;
 }
 function matchesSeriesSeason(item, seasonNum) {
   if (!seasonNum || seasonNum <= 0) return true;
@@ -666,24 +699,24 @@ function buildDisplayTitle(item, qualityLabel, isSingleEpisode, seasonNum) {
 }
 function scoreTorrent(item, qualityLabel, maxHeight, isSingleEpisode) {
   let score = 0;
-  if (isSingleEpisode) score += 200;
+  if (isSingleEpisode) score += 2e3;
   const h = qualityToHeight(qualityLabel);
   if (h <= maxHeight) {
-    score += Math.floor(h / 10);
+    score += h;
   } else {
-    score += Math.floor(maxHeight / 10) - 30;
+    score += maxHeight - 500;
   }
   const vt = String(item.videotype || "").toLowerCase();
-  if (vt === "hdr" || vt === "dolby vision") score += 10;
+  if (vt === "hdr" || vt === "dolby vision") score += 15;
   const voices = Array.isArray(item.voices) ? item.voices : [];
-  if (voices.length > 0) score += 20;
+  if (voices.length > 0) score += 25;
   const sid = Math.max(0, Number(item.sid) || 0);
   score += Math.min(80, Math.floor(Math.log2(sid + 1) * 12));
   const tracker = String(item.tracker || "").toLowerCase();
   if (tracker === "rutracker" || tracker === "rutor") score += 8;
   return score;
 }
-function filterAndMapTorrents(rawItems, ctx, settings, seasonNum, episodeNum) {
+function collectTorrents(rawItems, ctx, settings, seasonNum, episodeNum, allowAdjacentYear) {
   const onlyRuBy = settings.onlyRuByTrackers !== false;
   const strictYear = settings.strictYear !== false;
   const titleYears = getTitleYearTokens(ctx.title, ctx.originalTitle);
@@ -698,12 +731,13 @@ function filterAndMapTorrents(rawItems, ctx, settings, seasonNum, episodeNum) {
     if (onlyRuBy && !RU_BY_TRACKERS.has(tracker)) continue;
     const infoHash = extractInfoHash(item.magnet);
     if (!infoHash || seenHashes.has(infoHash)) continue;
+    if (!matchesMediaKind(item, isSeries)) continue;
     const lowerTitle = String(item.title || "").toLowerCase();
     if (CAM_REGEX.test(lowerTitle)) continue;
-    if (!matchesYear(item, ctx.year, isSeries, strictYear, titleYears)) continue;
+    if (!matchesYear(item, ctx.year, isSeries, strictYear, titleYears, allowAdjacentYear)) continue;
     if (!matchesItemTitle(item, ctx)) continue;
     if (isSeries && !matchesSeriesSeason(item, seasonNum)) continue;
-    const qualityLabel = formatQualityLabel(item.quality);
+    const qualityLabel = formatQualityLabel(item.quality, item.title);
     if (qualityToHeight(qualityLabel) > maxHeight) continue;
     const isSingleEpisode = isSeries && seasonNum > 0 && episodeNum > 0 && isEpisodeMatch(lowerTitle, seasonNum, episodeNum);
     const seeders = Math.max(0, Number(item.sid) || 0);
@@ -729,8 +763,22 @@ function filterAndMapTorrents(rawItems, ctx, settings, seasonNum, episodeNum) {
       _score: scoreTorrent(item, qualityLabel, maxHeight, isSingleEpisode)
     });
   }
+  return mapped;
+}
+function filterAndMapTorrents(rawItems, ctx, settings, seasonNum, episodeNum) {
+  let mapped = collectTorrents(rawItems, ctx, settings, seasonNum, episodeNum, false);
+  const hdExactCount = mapped.filter((x) => qualityToHeight(x.quality) >= 720 && x.seeders > 0).length;
+  if (hdExactCount < 3 && ctx.mediaType === "movie" && ctx.year > 0) {
+    const adjacentMapped = collectTorrents(rawItems, ctx, settings, seasonNum, episodeNum, true);
+    const hdAdjCount = adjacentMapped.filter((x) => qualityToHeight(x.quality) >= 720 && x.seeders > 0).length;
+    if (hdAdjCount > hdExactCount) {
+      mapped = adjacentMapped;
+    }
+  }
   const withSeeders = mapped.filter((x) => x.seeders > 0);
-  const finalPool = withSeeders.length > 0 ? withSeeders : mapped;
+  const seededPool = withSeeders.length > 0 ? withSeeders : mapped;
+  const hdPool = seededPool.filter((x) => qualityToHeight(x.quality) >= 720);
+  const finalPool = hdPool.length > 0 ? hdPool : seededPool;
   finalPool.sort((a, b) => b._score - a._score);
   return finalPool.slice(0, MAX_RESULTS).map((_a) => {
     var _b = _a, { _score } = _b, clean = __objRest(_b, ["_score"]);
@@ -745,19 +793,14 @@ function getStreams(tmdbId, mediaType, season, episode) {
       if (!ctx.title) return [];
       const servers = resolveCandidateServers(settings);
       const isSeries = ctx.mediaType === "tv";
-      const typeParam = isSeries ? "serial" : "movie";
+      const typeParam = isSeries ? "serial" : "";
       const seasonNum = season != null ? Number(season) : 0;
       const episodeNum = episode != null ? Number(episode) : 0;
-      let res = yield fetchFromMirrors(servers, ctx.title, typeParam, isSeries ? 0 : ctx.year);
-      if (res.items.length === 0 && ctx.originalTitle && ctx.originalTitle !== ctx.title) {
-        res = yield fetchFromMirrors(servers, ctx.originalTitle, typeParam, isSeries ? 0 : ctx.year);
-      }
+      let res = yield fetchFromMirrors(servers, ctx.title, typeParam, 0);
       let streams = filterAndMapTorrents(res.items, ctx, settings, seasonNum, episodeNum);
-      if (streams.length === 0 && res.server) {
-        const fallbackItems = yield queryJacRedServer(res.server, ctx.title, "", 0);
-        if (fallbackItems && fallbackItems.length > 0) {
-          streams = filterAndMapTorrents(fallbackItems, ctx, settings, seasonNum, episodeNum);
-        }
+      if (streams.length === 0 && ctx.originalTitle && ctx.originalTitle !== ctx.title) {
+        res = yield fetchFromMirrors(servers, ctx.originalTitle, typeParam, 0);
+        streams = filterAndMapTorrents(res.items, ctx, settings, seasonNum, episodeNum);
       }
       return streams;
     } catch (err) {
