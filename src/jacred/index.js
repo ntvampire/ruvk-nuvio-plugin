@@ -118,6 +118,71 @@ function extractInfoHash(magnet) {
   return base32ToHex(raw);
 }
 
+const FALLBACK_RETRACKERS = [
+  'http://retracker.local/announce',
+  'udp://tracker.opentrackr.org:1337/announce'
+];
+const MAX_MAGNET_TRACKERS = 25;
+
+function extractMagnetTrackers(magnet) {
+  const raw = String(magnet || '');
+  const qIdx = raw.indexOf('?');
+  if (qIdx < 0) return [];
+  const params = raw.slice(qIdx + 1).split('&');
+  const trackers = [];
+  for (let i = 0; i < params.length; i++) {
+    const part = params[i];
+    if (!part || !/^tr=/i.test(part)) continue;
+    const val = part.slice(3);
+    let decoded = val;
+    try {
+      decoded = decodeURIComponent(val);
+    } catch (_) {
+      decoded = val;
+    }
+    decoded = decoded.trim();
+    if (/^(?:https?|udp):\/\//i.test(decoded)) {
+      trackers.push(decoded);
+    }
+  }
+  return trackers;
+}
+
+function buildMergedMagnet(baseMagnet, infoHash, trackerSet) {
+  const raw = String(baseMagnet || '');
+  const qIdx = raw.indexOf('?');
+  const keptParams = [];
+  let hasXt = false;
+
+  if (qIdx >= 0) {
+    const params = raw.slice(qIdx + 1).split('&');
+    for (let i = 0; i < params.length; i++) {
+      const part = params[i];
+      if (!part || /^tr=/i.test(part)) continue;
+      if (/^xt=/i.test(part)) hasXt = true;
+      keptParams.push(part);
+    }
+  }
+  if (!hasXt && infoHash) {
+    keptParams.unshift(`xt=urn:btih:${infoHash}`);
+  }
+
+  const trackers = Array.from(trackerSet || []);
+  const finalTrackers = trackers.length > 0 ? trackers : FALLBACK_RETRACKERS;
+  const limit = Math.min(finalTrackers.length, MAX_MAGNET_TRACKERS);
+  for (let i = 0; i < limit; i++) {
+    keptParams.push(`tr=${encodeURIComponent(finalTrackers[i])}`);
+  }
+
+  return `magnet:?${keptParams.join('&')}`;
+}
+
+function formatMergedTrackerLabel(trackerNames) {
+  if (!Array.isArray(trackerNames) || trackerNames.length === 0) return '';
+  if (trackerNames.length <= 3) return trackerNames.join(', ');
+  return `${trackerNames.slice(0, 2).join(', ')} +${trackerNames.length - 2}`;
+}
+
 function formatQualityLabel(rawQuality, title = '') {
   const q = Number(rawQuality) || 0;
   if (q >= 2160) return '4K';
@@ -320,8 +385,7 @@ function collectTorrents(rawItems, ctx, settings, seasonNum, episodeNum, allowAd
   const titleYears = getTitleYearTokens(ctx.title, ctx.originalTitle);
   const maxHeight = getMaxHeight(settings);
   const isSeries = ctx.mediaType === 'tv';
-  const mapped = [];
-  const seenHashes = new Set();
+  const byHash = new Map();
 
   for (let i = 0; i < rawItems.length; i++) {
     const item = rawItems[i];
@@ -331,7 +395,7 @@ function collectTorrents(rawItems, ctx, settings, seasonNum, episodeNum, allowAd
     if (onlyRuBy && !RU_BY_TRACKERS.has(tracker)) continue;
 
     const infoHash = extractInfoHash(item.magnet);
-    if (!infoHash || seenHashes.has(infoHash)) continue;
+    if (!infoHash) continue;
 
     if (!matchesMediaKind(item, isSeries)) continue;
 
@@ -350,31 +414,121 @@ function collectTorrents(rawItems, ctx, settings, seasonNum, episodeNum, allowAd
     const seeders = Math.max(0, Number(item.sid) || 0);
     const peers = Math.max(0, Number(item.pir) || 0);
     const sizeName = item.sizeName ? String(item.sizeName).trim() : '';
+    const displayTitle = buildDisplayTitle(item, qualityLabel, isSingleEpisode, isSeries ? seasonNum : 0);
+    const score = scoreTorrent(item, qualityLabel, maxHeight, isSingleEpisode);
+    const itemTrackers = extractMagnetTrackers(item.magnet);
+
+    const existing = byHash.get(infoHash);
+    if (!existing) {
+      const trackerTrackers = new Set(itemTrackers);
+      const trackerSeedMap = new Map();
+      if (tracker) trackerSeedMap.set(tracker, seeders);
+      byHash.set(infoHash, {
+        infoHash,
+        bestItem: item,
+        bestTracker: tracker,
+        bestQuality: qualityLabel,
+        bestSizeName: sizeName,
+        bestDisplayTitle: displayTitle,
+        bestScore: score,
+        maxSeeders: seeders,
+        maxPeers: peers,
+        trackers: trackerTrackers,
+        trackerSeedMap
+      });
+      continue;
+    }
+
+    for (let t = 0; t < itemTrackers.length && existing.trackers.size < MAX_MAGNET_TRACKERS; t++) {
+      existing.trackers.add(itemTrackers[t]);
+    }
+    if (tracker) {
+      const prevTrackerSeed = existing.trackerSeedMap.get(tracker) || 0;
+      if (!existing.trackerSeedMap.has(tracker) || seeders > prevTrackerSeed) {
+        existing.trackerSeedMap.set(tracker, seeders);
+      }
+    }
+    if (seeders > existing.maxSeeders) existing.maxSeeders = seeders;
+    if (peers > existing.maxPeers) existing.maxPeers = peers;
+
+    if (score > existing.bestScore) {
+      existing.bestItem = item;
+      existing.bestTracker = tracker;
+      existing.bestQuality = qualityLabel;
+      if (sizeName) existing.bestSizeName = sizeName;
+      existing.bestDisplayTitle = displayTitle;
+      existing.bestScore = score;
+    } else if (!existing.bestSizeName && sizeName) {
+      existing.bestSizeName = sizeName;
+    }
+  }
+
+  const mapped = [];
+  for (const group of byHash.values()) {
+    const sortedTrackerNames = Array.from(group.trackerSeedMap.entries())
+      .sort((a, b) => b[1] - a[1])
+      .map((entry) => entry[0]);
 
     const metaParts = [];
-    if (sizeName) metaParts.push(sizeName);
-    if (tracker) metaParts.push(tracker);
-    metaParts.push(`S:${seeders}`);
+    if (group.bestSizeName) metaParts.push(group.bestSizeName);
+    const trackerLabel = formatMergedTrackerLabel(sortedTrackerNames);
+    if (trackerLabel) metaParts.push(trackerLabel);
+    metaParts.push(`S:${group.maxSeeders}`);
 
-    const displayTitle = buildDisplayTitle(item, qualityLabel, isSingleEpisode, isSeries ? seasonNum : 0);
-
-    seenHashes.add(infoHash);
     mapped.push({
-      name: displayTitle,
-      title: displayTitle,
-      url: item.magnet,
-      infoHash,
-      quality: qualityLabel,
+      name: group.bestDisplayTitle,
+      title: group.bestDisplayTitle,
+      url: buildMergedMagnet(group.bestItem.magnet, group.infoHash, group.trackers),
+      infoHash: group.infoHash,
+      quality: group.bestQuality,
       size: metaParts.join(' • '),
       language: 'ru',
       type: 'torrent',
-      seeders,
-      peers,
-      _score: scoreTorrent(item, qualityLabel, maxHeight, isSingleEpisode)
+      seeders: group.maxSeeders,
+      peers: group.maxPeers,
+      _score: group.bestScore
     });
   }
 
   return mapped;
+}
+
+function selectBalancedTorrents(sortedPool, limit) {
+  if (sortedPool.length <= limit) return sortedPool;
+
+  const buckets = { uhd: [], fhd: [], hd: [], other: [] };
+  for (let i = 0; i < sortedPool.length; i++) {
+    const entry = sortedPool[i];
+    const h = qualityToHeight(entry.quality);
+    if (h >= 1440) buckets.uhd.push(entry);
+    else if (h >= 1080) buckets.fhd.push(entry);
+    else if (h >= 720) buckets.hd.push(entry);
+    else buckets.other.push(entry);
+  }
+
+  const selected = [];
+  const pickedHashes = new Set();
+  const pushBucket = (list, quota) => {
+    const count = Math.min(quota, list.length);
+    for (let i = 0; i < count && selected.length < limit; i++) {
+      selected.push(list[i]);
+      pickedHashes.add(list[i].infoHash);
+    }
+  };
+
+  pushBucket(buckets.uhd, 7);
+  pushBucket(buckets.fhd, 8);
+  pushBucket(buckets.hd, 5);
+
+  for (let i = 0; i < sortedPool.length && selected.length < limit; i++) {
+    if (!pickedHashes.has(sortedPool[i].infoHash)) {
+      selected.push(sortedPool[i]);
+      pickedHashes.add(sortedPool[i].infoHash);
+    }
+  }
+
+  selected.sort((a, b) => b._score - a._score);
+  return selected;
 }
 
 function filterAndMapTorrents(rawItems, ctx, settings, seasonNum, episodeNum) {
@@ -400,7 +554,8 @@ function filterAndMapTorrents(rawItems, ctx, settings, seasonNum, episodeNum) {
   const finalPool = hdPool.length > 0 ? hdPool : seededPool;
 
   finalPool.sort((a, b) => b._score - a._score);
-  return finalPool.slice(0, MAX_RESULTS).map(({ _score, ...clean }) => clean);
+  const balanced = selectBalancedTorrents(finalPool, MAX_RESULTS);
+  return balanced.map(({ _score, ...clean }) => clean);
 }
 
 async function getStreams(tmdbId, mediaType, season, episode) {
